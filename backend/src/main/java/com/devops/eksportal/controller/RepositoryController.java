@@ -9,6 +9,8 @@ import com.devops.eksportal.repository.RegisteredRepositoryDao;
 import com.devops.eksportal.service.AuditLog;
 import com.devops.eksportal.service.HelmValuesGitOpsService;
 import com.devops.eksportal.service.PortalDemoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +28,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/repositories")
+@Tag(name = "Repositories")
 public class RepositoryController {
 
     private static final Logger log = LoggerFactory.getLogger(RepositoryController.class);
@@ -48,6 +51,7 @@ public class RepositoryController {
         this.audit = audit;
     }
 
+    @Operation(summary = "List registered repositories", description = "Microservices, Angular frontends and monoliths tracked by the portal.")
     @GetMapping
     public List<RegisteredRepository> list() {
         return repositoryDao.findAll().stream()
@@ -55,6 +59,8 @@ public class RepositoryController {
                 .toList();
     }
 
+    @Operation(summary = "Inspect a Helm values file",
+        description = "Resolves the values pattern for the environment and returns the raw YAML plus parsed image/ingress fields.")
     @GetMapping("/{serviceName}/helm-values")
     public HelmValuesInspectDto helmValues(@PathVariable String serviceName,
                                            @RequestParam String environment) {
@@ -63,6 +69,8 @@ public class RepositoryController {
         return mockMode ? demo.helmValues(repo, env) : gitOps.inspect(serviceName, env);
     }
 
+    @Operation(summary = "Register a repository",
+        description = "Onboards a service or monolith with its GitHub URL, GHCR image and values-{env}.yaml path pattern.")
     @PostMapping
     public ResponseEntity<RegisteredRepository> register(@Valid @RequestBody RegisterRepoRequest request) {
         if (repositoryDao.findByServiceName(request.serviceName()).isPresent()) {
@@ -94,6 +102,7 @@ public class RepositoryController {
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
+    @Operation(summary = "Remove a repository", description = "Stops tracking the service; no cluster resources are touched.")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         String serviceName = repositoryDao.findById(id)

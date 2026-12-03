@@ -5,6 +5,8 @@ import com.devops.eksportal.model.EnvironmentName;
 import com.devops.eksportal.model.RegisteredRepository;
 import com.devops.eksportal.repository.RegisteredRepositoryDao;
 import com.devops.eksportal.service.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
@@ -14,6 +16,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/services")
+@Tag(name = "Services")
 public class ServiceImageController {
 
     private final RegisteredRepositoryDao repositoryDao;
@@ -46,6 +49,8 @@ public class ServiceImageController {
         this.actuatorHealthService = actuatorHealthService;
     }
 
+    @Operation(summary = "Service dashboards",
+        description = "Latest running image (live EKS), the five most recent GHCR builds, replicas and ArgoCD state per service.")
     @GetMapping
     public List<ServiceImageDashboardDto> services(@RequestParam(defaultValue = "dev") String environment) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);
@@ -59,6 +64,7 @@ public class ServiceImageController {
         return result;
     }
 
+    @Operation(summary = "Single service dashboard")
     @GetMapping("/{serviceName}")
     public ServiceImageDashboardDto service(@PathVariable String serviceName,
                                             @RequestParam(defaultValue = "dev") String environment) {
@@ -67,6 +73,7 @@ public class ServiceImageController {
         return mockMode ? demo.dashboard(repo, env) : liveDashboard(repo, env);
     }
 
+    @Operation(summary = "Last five images", description = "GHCR package versions capped at five, matched with the running image.")
     @GetMapping("/{serviceName}/images")
     public List<ContainerImageEntryDto> images(@PathVariable String serviceName,
                                                @RequestParam(defaultValue = "dev") String environment) {
@@ -86,6 +93,8 @@ public class ServiceImageController {
     /**
      * Runs the Actuator health probe used by the ALB target group for this service's ingress.
      */
+    @Operation(summary = "Actuator health probe",
+        description = "Probes the Spring Boot Actuator endpoint used as the ALB target-group health check and reports the ALB verdict.")
     @GetMapping("/{serviceName}/health")
     public ActuatorHealthDto health(@PathVariable String serviceName,
                                     @RequestParam(defaultValue = "dev") String environment,
@@ -98,6 +107,8 @@ public class ServiceImageController {
         return actuatorHealthService.probe(repo, env, healthPath);
     }
 
+    @Operation(summary = "Roll back an image",
+        description = "Rewrites image.tag in the environment values file, commits to GitHub and optionally triggers an ArgoCD sync.")
     @PostMapping("/rollback")
     public RollbackResultDto rollback(@Valid @RequestBody ImageRollbackRequest request) {
         EnvironmentName env = EnvironmentName.fromSlug(request.environment());

@@ -3,6 +3,8 @@ package com.devops.eksportal.controller;
 import com.devops.eksportal.dto.PortalDtos.EksClusterDto;
 import com.devops.eksportal.service.EksClusterService;
 import com.devops.eksportal.service.PortalDemoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,6 +18,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/eks")
+@Tag(name = "Clusters")
 public class ClusterController {
 
     private final EksClusterService eksClusterService;
@@ -29,6 +32,7 @@ public class ClusterController {
         this.demo = demo;
     }
 
+    @Operation(summary = "List EKS clusters", description = "Kubernetes version, status and endpoint from the AWS EKS API.")
     @GetMapping("/clusters")
     public List<EksClusterDto> clusters() {
         if (mockMode) {

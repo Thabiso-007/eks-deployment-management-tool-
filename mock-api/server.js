@@ -307,6 +307,106 @@ ALL_ENVS.forEach((env) => {
   }
 });
 
+
+/* ---------- API reference (sandbox) ---------- */
+const API_ROUTES = [
+  ['GET', '/api/portal/config', 'Portal mode, region and default cluster', 'Portal'],
+  ['GET', '/api/environments', 'Eight environments with cluster and namespace', 'Environments'],
+  ['GET', '/api/services?environment=dev', 'Service dashboards: running image + last 5 builds', 'Services'],
+  ['GET', '/api/services/{service}', 'Single service dashboard', 'Services'],
+  ['GET', '/api/services/{service}/images', 'Last five GHCR images', 'Services'],
+  ['GET', '/api/services/{service}/health', 'Actuator health probe + ALB verdict', 'Services'],
+  ['POST', '/api/services/rollback', 'Rewrite image.tag and trigger ArgoCD', 'Services'],
+  ['GET', '/api/ingress?environment=dev', 'ALB ingresses for the environment', 'Ingress'],
+  ['PUT', '/api/ingress/{service}', 'Write ALB annotations, hosts and TLS into values', 'Ingress'],
+  ['DELETE', '/api/ingress/{service}?environment=dev', 'Remove an ingress', 'Ingress'],
+  ['GET', '/api/certificates?environment=dev', 'ACM certificates + DNS validation records', 'Certificates'],
+  ['POST', '/api/certificates', 'Request a DNS-validated ACM certificate', 'Certificates'],
+  ['GET', '/api/repositories', 'Registered microservices, frontends and monoliths', 'Repositories'],
+  ['POST', '/api/repositories', 'Register a repository + values path pattern', 'Repositories'],
+  ['GET', '/api/repositories/{service}/helm-values?environment=dev', 'Resolved values path and YAML', 'Repositories'],
+  ['GET', '/api/pipelines?environment=dev', 'GitHub Actions runs + ArgoCD state', 'Delivery'],
+  ['GET', '/api/eks/clusters', 'EKS control planes (AWS EKS API)', 'Clusters'],
+];
+
+function apiReferenceHtml() {
+  const groups = [...new Set(API_ROUTES.map((r) => r[3]))];
+  const sections = groups
+    .map(
+      (group) => `
+      <section>
+        <h2>${group}</h2>
+        <table>
+          <thead><tr><th>Method</th><th>Path</th><th>Description</th></tr></thead>
+          <tbody>
+            ${API_ROUTES.filter((r) => r[3] === group)
+              .map(
+                ([method, route, summary]) => `
+              <tr>
+                <td><span class="method method--${method.toLowerCase()}">${method}</span></td>
+                <td class="mono">${route}</td>
+                <td>${summary}</td>
+              </tr>`,
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </section>`,
+    )
+    .join('');
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>API reference · EKS Deploy Control</title>
+  <style>
+    :root { --red:#d0021b; --ink:#121317; --muted:#6b7280; --line:#e6e8ec; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif; color:var(--ink); background:#f7f7f8; font-size:14px; }
+    header { background:#fff; border-bottom:1px solid var(--line); border-top:3px solid var(--red); padding:18px 28px; }
+    header h1 { margin:0 0 4px; font-size:20px; letter-spacing:-.02em; }
+    header p { margin:0; color:var(--muted); font-size:13px; max-width:820px; }
+    .badge { display:inline-block; margin-top:10px; background:#fff1f2; color:#a80015; border:1px solid #ffc2c7; border-radius:999px; padding:3px 10px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+    main { max-width:1100px; margin:0 auto; padding:22px 28px 60px; display:flex; flex-direction:column; gap:20px; }
+    section { background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+    h2 { margin:0; padding:12px 16px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line); background:#fcfcfd; }
+    table { width:100%; border-collapse:collapse; }
+    th { text-align:left; font-size:10.5px; letter-spacing:.07em; text-transform:uppercase; color:#a3a8b2; padding:9px 16px; border-bottom:1px solid var(--line); }
+    td { padding:10px 16px; border-bottom:1px solid var(--line); font-size:12.5px; vertical-align:top; }
+    tr:last-child td { border-bottom:none; }
+    .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11.5px; color:#2c2f37; }
+    .method { display:inline-block; min-width:54px; text-align:center; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:800; letter-spacing:.05em; }
+    .method--get { background:#eef2f7; color:#334155; }
+    .method--post { background:#e9f7f1; color:#0f8a5f; }
+    .method--put { background:#fdf3e2; color:#a56100; }
+    .method--delete { background:#fff1f2; color:#a80015; }
+    .note { background:#fff; border:1px solid var(--line); border-left:3px solid var(--red); border-radius:10px; padding:14px 16px; font-size:12.5px; color:#40444f; line-height:1.7; }
+    .note strong { color:var(--ink); }
+    a { color:#d0021b; }
+    code { background:#f4f5f7; border:1px solid var(--line); border-radius:4px; padding:1px 5px; font-family:ui-monospace,Menlo,monospace; font-size:11.5px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>EKS Deployment Management Portal · API reference</h1>
+    <p>ALB ingress, ACM certificates, GHCR image history, rollback and actuator health checks — every mutation is a GitOps commit that ArgoCD deploys.</p>
+    <span class="badge">sandbox mock · port 8090</span>
+  </header>
+  <main>
+    <div class="note">
+      <strong>You are viewing the sandbox reference page.</strong> In the Spring Boot backend, springdoc serves the
+      generated OpenAPI 3 contract at <code>/v3/api-docs</code> and interactive Swagger UI at
+      <code>/swagger-ui.html</code>. Swagger UI is disabled in the <code>prod</code> profile unless
+      <code>SPRINGDOC_ENABLED=true</code> is set. Send <code>X-Actor</code> to identify the developer in the audit log.
+    </div>
+    ${sections}
+  </main>
+</body>
+</html>`;
+}
+
 /* ---------- HTTP plumbing ---------- */
 const json = (res, status, body) => {
   res.writeHead(status, {
@@ -365,6 +465,33 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (path === '/health') return json(res, 200, { status: 'UP' });
+
+    if (path === '/swagger-ui' || path === '/swagger-ui/' || path === '/swagger-ui.html') {
+      res.writeHead(302, { Location: '/swagger-ui/index.html' });
+      return res.end();
+    }
+
+    if (path === '/swagger-ui/index.html' || path === '/swagger-ui/swagger-initializer.js') {
+      res.writeHead(200, { 'Content-Type': path.endsWith('.js') ? 'application/javascript' : 'text/html; charset=utf-8' });
+      return res.end(path.endsWith('.js') ? '' : apiReferenceHtml());
+    }
+
+    if (path === '/v3/api-docs') {
+      return json(res, 200, {
+        openapi: '3.0.1',
+        info: {
+          title: 'EKS Deployment Management Portal API (sandbox)',
+          version: '1.0.0',
+          description: 'Mock of the Spring Boot contract. The real service generates this document from annotations.',
+        },
+        paths: API_ROUTES.reduce((acc, [method, route, summary]) => {
+          const key = route.split('?')[0];
+          acc[key] = acc[key] || {};
+          acc[key][method.toLowerCase()] = { summary };
+          return acc;
+        }, {}),
+      });
+    }
 
     if (path === '/api/portal/config') {
       return json(res, 200, {

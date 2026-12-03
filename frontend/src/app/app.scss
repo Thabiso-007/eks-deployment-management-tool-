@@ -53,6 +53,14 @@
   background: var(--red-500);
 }
 .nav__text { flex: 1; }
+.nav__docs-note {
+  padding: 4px 10px 0;
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.32);
+  line-height: 1.4;
+}
+.nav__docs-note .mono { font-size: 9px; color: rgba(255, 255, 255, 0.42); }
+
 .nav__hint {
   font-size: 9px;
   letter-spacing: 0.04em;

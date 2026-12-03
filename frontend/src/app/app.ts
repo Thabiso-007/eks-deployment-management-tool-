@@ -10,6 +10,7 @@ interface NavItem {
   label: string;
   path: string;
   icon:
+    | 'terminal'
     | 'overview'
     | 'services'
     | 'networking'
@@ -39,6 +40,8 @@ export class App {
     { label: 'Ingress & TLS', path: '/networking', icon: 'networking', hint: 'ALB + ACM' },
     { label: 'Delivery', path: '/delivery', icon: 'delivery', hint: 'Actions + ArgoCD' },
   ];
+
+  protected readonly docsPath = '/swagger-ui/index.html';
 
   protected readonly configNav: NavItem[] = [
     { label: 'Repositories', path: '/repositories', icon: 'repositories' },

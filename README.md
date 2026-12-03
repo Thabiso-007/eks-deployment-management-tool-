@@ -7,6 +7,7 @@ single source of truth.
 
 - **Backend:** Spring Boot 3.4 · Java 21 · AWS SDK v2 (ACM, EKS, Route 53, STS) · Fabric8 Kubernetes client · PostgreSQL + Flyway
 - **Frontend:** Angular 21 (standalone components, signals, zoneless) · red & white engineering console theme
+- **API contract:** OpenAPI 3 + Swagger UI (springdoc) at `/v3/api-docs` and `/swagger-ui.html`
 - **Delivery:** GitHub Actions → GHCR → Helm values commit → ArgoCD → EKS
 - **Ingress:** AWS Load Balancer Controller (ALB) annotations, TLS from AWS Certificate Manager
 
@@ -26,6 +27,7 @@ single source of truth.
 | **Actuator health per ingress** | Ingress & TLS, Service detail | Probes `/actuator/health` (liveness/readiness presets) in-cluster and writes the same path + thresholds into the ALB target-group annotations |
 | **Environments** | Top bar / Environments | `dev`, `dev-1`, `dev-2`, `dev-3` (mock) · `sit`, `uat`, `hotfix`, `prod` (promotion) |
 | **Delivery board** | Delivery | GitHub Actions workflow runs + ArgoCD sync/health per application |
+| **API reference** | Sidebar → API reference | Generated OpenAPI 3 spec and interactive Swagger UI (springdoc) |
 
 ### Environment matrix
 
@@ -154,6 +156,40 @@ export SPRING_DATASOURCE_URL=jdbc:postgresql://...
 
 Errors use RFC 7807 `ProblemDetail` (`title`, `detail`, `status`).
 
+### 4.1 OpenAPI 3 & Swagger UI
+
+The contract is generated from the controllers with **springdoc-openapi 2.8** — no hand-maintained spec:
+
+| Endpoint | Purpose |
+|---|---|
+| `/v3/api-docs` | OpenAPI 3 JSON (also consumed by the sidebar “API reference” link) |
+| `/swagger-ui.html` | Interactive Swagger UI (try-it-out enabled, request duration displayed) |
+
+What is documented:
+
+- **Tags** per area: Environments, Services, Ingress, Certificates, Repositories, Delivery, Clusters, Portal.
+- **Operation summaries/descriptions** explaining the GitOps behaviour (e.g. rollback rewrites `image.tag` and triggers ArgoCD).
+- **Parameter docs** for `environment` (dev · dev-1 · dev-2 · dev-3 · sit · uat · hotfix · prod), `serviceName` and `healthPath`.
+- **Operational headers** on every operation: `X-Actor` (developer identity for the AUDIT log) and `X-Request-Id` (correlation), declared as an API-key security scheme.
+- **Servers**: current host plus `http://localhost:8080` for local runs.
+
+Expose/disable it explicitly:
+
+```bash
+SPRINGDOC_ENABLED=true     # default outside prod
+SPRINGDOC_ENABLED=false    # prod profile default — enable only behind SSO
+```
+
+The Angular dev proxy and the frontend nginx config forward `/swagger-ui` and `/v3/api-docs` to the backend, so the
+sidebar link works in deployed environments. Export the spec for clients or SDK generation with:
+
+```bash
+curl -s http://localhost:8080/v3/api-docs | jq . > docs/openapi.json
+```
+
+> In the sandbox preview (mock API) `/swagger-ui/index.html` renders a static reference of the same routes, and
+> `/v3/api-docs` returns a minimal matching spec, so the docs link never 404s.
+
 ### Configuration reference
 
 | Variable | Default | Purpose |
@@ -168,6 +204,7 @@ Errors use RFC 7807 `ProblemDetail` (`title`, `detail`, `status`).
 | `LOG_LEVEL_APP` | `INFO` | Application log level |
 | `GITHUB_TOKEN` / `GITHUB_ORG` | — | Values-file commits + GHCR reads |
 | `ARGOCD_SERVER_URL` / `ARGOCD_AUTH_TOKEN` | — | Sync triggers and status |
+| `SPRINGDOC_ENABLED` | `true` (sandbox/dev), `false` (prod profile) | OpenAPI spec + Swagger UI |
 | `AWS_REGION` | `af-south-1` | ACM/EKS/Route 53 region |
 
 ---
@@ -348,7 +385,8 @@ helm upgrade --install deploy-control deploy/helm/eks-devops-portal \
   --set ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"=arn:aws:acm:...
 ```
 
-Dockerfiles exist **only** for deployment: `deploy/helm` + CI build the images, local development runs
+The API docs are served by the backend and proxied by nginx (`/swagger-ui`, `/v3/api-docs`). Dockerfiles exist
+**only** for deployment: `deploy/helm` + CI build the images, local development runs
 `mvn spring-boot:run` and `npm start` against a native PostgreSQL.
 
 ArgoCD application manifest: [`deploy/argocd/application.yaml`](deploy/argocd/application.yaml).
@@ -362,7 +400,7 @@ images to GHCR, bumps images and triggers the ArgoCD sync.
 ```
 backend/                     Spring Boot 3 / Java 21 API
   src/main/java/com/devops/eksportal/
-    config/                  AWS + Kubernetes + REST clients, CORS, request logging filter
+    config/                  AWS + Kubernetes + REST clients, CORS, request logging filter, OpenAPI
     controller/              REST endpoints (services, ingress, certificates, repos, pipelines)
     service/                 ACM, EKS/K8s, GHCR, GitHub, ArgoCD, Helm values GitOps, rollback,
                              actuator health probes, audit log, demo data

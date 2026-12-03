@@ -33,6 +33,15 @@
           <span class="nav__text">{{ item.label }}</span>
         </a>
       }
+
+      <a class="nav__item" [href]="docsPath" target="_blank" rel="noopener">
+        <app-icon name="terminal" [size]="16" />
+        <span class="nav__text">API reference</span>
+        <app-icon name="external" [size]="10" />
+      </a>
+      <span class="nav__docs-note">
+        OpenAPI 3 spec at <span class="mono">/v3/api-docs</span>
+      </span>
     </nav>
 
     <div class="cluster-card">

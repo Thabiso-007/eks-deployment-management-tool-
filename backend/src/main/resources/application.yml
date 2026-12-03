@@ -88,6 +88,24 @@ management:
     readinessstate:
       enabled: true
 
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: ${SPRINGDOC_ENABLED:true}
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${SPRINGDOC_ENABLED:true}
+    operations-sorter: method
+    tags-sorter: alpha
+    display-request-duration: true
+    try-it-out-enabled: true
+    filter: true
+    persist-authorization: true
+  packages-to-scan: com.devops.eksportal.controller
+  paths-to-match: /api/**
+  show-actuator: false
+  default-produces-media-type: application/json
+
 info:
   app:
     name: EKS Deployment Management Portal
@@ -118,6 +136,11 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:false}
 logging:
   level:
     com.devops.eksportal: INFO

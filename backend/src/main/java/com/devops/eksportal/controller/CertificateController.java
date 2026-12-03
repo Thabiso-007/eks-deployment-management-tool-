@@ -6,6 +6,8 @@ import com.devops.eksportal.model.EnvironmentName;
 import com.devops.eksportal.service.AwsAcmService;
 import com.devops.eksportal.service.HelmValuesGitOpsService;
 import com.devops.eksportal.service.PortalDemoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -20,6 +22,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/certificates")
+@Tag(name = "Certificates")
 public class CertificateController {
 
     private final AwsAcmService acmService;
@@ -36,12 +39,15 @@ public class CertificateController {
         this.gitOps = gitOps;
     }
 
+    @Operation(summary = "List ACM certificates", description = "Includes DNS validation records and ALB attachment state.")
     @GetMapping
     public List<AcmCertificateDto> list(@RequestParam(defaultValue = "dev") String environment) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);
         return mockMode ? demo.certificatesFor(env.getSlug()) : acmService.listCertificatesForEnvironment(env.getSlug());
     }
 
+    @Operation(summary = "Request a certificate",
+        description = "Requests a DNS-validated ACM certificate, optionally creating the Route 53 CNAME and injecting the ARN into the ingress values.")
     @PostMapping
     public ResponseEntity<AcmCertificateDto> request(@Valid @RequestBody AcmCertificateRequest request) {
         EnvironmentName env = EnvironmentName.fromSlug(request.environment());

@@ -8,6 +8,8 @@ import com.devops.eksportal.service.ArgoCdService;
 import com.devops.eksportal.service.GitHubActionsService;
 import com.devops.eksportal.service.HelmValuesGitOpsService;
 import com.devops.eksportal.service.PortalDemoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +25,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/pipelines")
+@Tag(name = "Delivery")
 public class PipelineController {
 
     private final PortalDemoService demo;
@@ -46,6 +49,7 @@ public class PipelineController {
         this.gitOps = gitOps;
     }
 
+    @Operation(summary = "Delivery board", description = "Latest GitHub Actions run per service plus its ArgoCD application sync and health.")
     @GetMapping
     public List<PipelineStatusDto> pipelines(@RequestParam(defaultValue = "dev") String environment) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);

@@ -27,6 +27,8 @@ backend:
     HEALTH_CONNECT_TIMEOUT_MS: "3000"
     HEALTH_REQUEST_TIMEOUT_MS: "4000"
     LOG_LEVEL_APP: INFO
+    # OpenAPI spec + Swagger UI (springdoc). Disable or put behind SSO in production.
+    SPRINGDOC_ENABLED: "true"
     GITHUB_ORG: enterprise-org
     ARGOCD_SERVER_URL: https://argocd.internal.enterprise.io
   existingSecret: eks-devops-portal-secrets # keys: GITHUB_TOKEN, ARGOCD_AUTH_TOKEN, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD

@@ -8,6 +8,8 @@ import com.devops.eksportal.service.AuditLog;
 import com.devops.eksportal.service.HelmValuesGitOpsService;
 import com.devops.eksportal.service.KubernetesEksService;
 import com.devops.eksportal.service.PortalDemoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +23,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/ingress")
+@Tag(name = "Ingress")
 public class IngressController {
 
     private final PortalDemoService demo;
@@ -40,6 +43,7 @@ public class IngressController {
         this.audit = audit;
     }
 
+    @Operation(summary = "List ALB ingresses", description = "For the environment, from the EKS cluster when live and from values in sandbox mode.")
     @GetMapping
     public List<AlbIngressStateDto> list(@RequestParam(defaultValue = "dev") String environment) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);
@@ -49,6 +53,7 @@ public class IngressController {
         return kubernetesService.listAlbIngresses(env.getEksCluster(), env.getDefaultNamespace(), env.getSlug());
     }
 
+    @Operation(summary = "Get a service ingress")
     @GetMapping("/{serviceName}")
     public ResponseEntity<AlbIngressStateDto> get(@PathVariable String serviceName,
                                                   @RequestParam(defaultValue = "dev") String environment) {
@@ -67,6 +72,8 @@ public class IngressController {
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
+    @Operation(summary = "Create or update an ALB ingress",
+        description = "Writes ALB annotations (including the actuator health check), host/path rules and the TLS block into Helm values.")
     @PutMapping("/{serviceName}")
     public AlbIngressStateDto upsert(@PathVariable String serviceName,
                                      @Valid @RequestBody AlbIngressConfigRequest request) {
@@ -78,6 +85,7 @@ public class IngressController {
         return gitOps.applyIngress(repo, env, request);
     }
 
+    @Operation(summary = "Remove an ingress")
     @DeleteMapping("/{serviceName}")
     public ResponseEntity<Void> delete(@PathVariable String serviceName,
                                        @RequestParam String environment) {
