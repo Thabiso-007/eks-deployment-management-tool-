@@ -2,7 +2,7 @@
   <header class="page-head">
     <div class="page-head__text">
       <span class="eyebrow">
-        {{ store.current().mockEnvironment ? 'Mock environment' : 'Promotion environment' }} ·
+        {{ store.current().sandboxEnvironment ? 'Sandbox environment' : 'Promotion environment' }} ·
         {{ store.current().eksCluster }}
       </span>
       <h1 class="page-title">Deployment overview · {{ store.current().label }}</h1>
@@ -143,8 +143,8 @@
                   {{ service.architectureType.toLowerCase() }}
                 </span>
                 <span class="chip chip--outline">{{ service.environment }}</span>
-                @if (service.mockEnvironment) {
-                  <span class="chip chip--red">mock</span>
+                @if (service.sandboxEnvironment) {
+                  <span class="chip chip--red">sandbox</span>
                 }
               </div>
             </div>

@@ -4,11 +4,15 @@ import com.devops.eksportal.dto.PortalDtos.*;
 import com.devops.eksportal.model.EnvironmentName;
 import com.devops.eksportal.model.RegisteredRepository;
 import com.devops.eksportal.repository.RegisteredRepositoryDao;
-import com.devops.eksportal.service.*;
+import com.devops.eksportal.service.ActuatorHealthService;
+import com.devops.eksportal.service.ArgoCdService;
+import com.devops.eksportal.service.GhcrImageService;
+import com.devops.eksportal.service.HelmValuesGitOpsService;
+import com.devops.eksportal.service.ImageRollbackService;
+import com.devops.eksportal.service.KubernetesEksService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -20,7 +24,6 @@ import java.util.List;
 public class ServiceImageController {
 
     private final RegisteredRepositoryDao repositoryDao;
-    private final PortalDemoService demo;
     private final GhcrImageService ghcrImageService;
     private final KubernetesEksService kubernetesService;
     private final ImageRollbackService rollbackService;
@@ -28,11 +31,7 @@ public class ServiceImageController {
     private final ArgoCdService argoCdService;
     private final ActuatorHealthService actuatorHealthService;
 
-    @Value("${devops.aws.mock-mode:true}")
-    private boolean mockMode;
-
     public ServiceImageController(RegisteredRepositoryDao repositoryDao,
-                                  PortalDemoService demo,
                                   GhcrImageService ghcrImageService,
                                   KubernetesEksService kubernetesService,
                                   ImageRollbackService rollbackService,
@@ -40,7 +39,6 @@ public class ServiceImageController {
                                   ArgoCdService argoCdService,
                                   ActuatorHealthService actuatorHealthService) {
         this.repositoryDao = repositoryDao;
-        this.demo = demo;
         this.ghcrImageService = ghcrImageService;
         this.kubernetesService = kubernetesService;
         this.rollbackService = rollbackService;
@@ -54,9 +52,6 @@ public class ServiceImageController {
     @GetMapping
     public List<ServiceImageDashboardDto> services(@RequestParam(defaultValue = "dev") String environment) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);
-        if (mockMode) {
-            return demo.dashboards(env);
-        }
         List<ServiceImageDashboardDto> result = new ArrayList<>();
         for (RegisteredRepository repo : repositoryDao.findAll()) {
             result.add(liveDashboard(repo, env));
@@ -70,7 +65,7 @@ public class ServiceImageController {
                                             @RequestParam(defaultValue = "dev") String environment) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);
         RegisteredRepository repo = gitOps.requireService(serviceName);
-        return mockMode ? demo.dashboard(repo, env) : liveDashboard(repo, env);
+        return liveDashboard(repo, env);
     }
 
     @Operation(summary = "Last five images", description = "GHCR package versions capped at five, matched with the running image.")
@@ -79,9 +74,6 @@ public class ServiceImageController {
                                                @RequestParam(defaultValue = "dev") String environment) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);
         RegisteredRepository repo = gitOps.requireService(serviceName);
-        if (mockMode) {
-            return demo.imagesFor(serviceName, env.getSlug());
-        }
         KubernetesEksService.LiveWorkload live = kubernetesService.describeWorkload(
                 env.getEksCluster(), env.getDefaultNamespace(), serviceName);
         String packageName = repo.getGhcrImageName().contains("/")
@@ -101,9 +93,6 @@ public class ServiceImageController {
                                     @RequestParam(required = false) String healthPath) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);
         RegisteredRepository repo = gitOps.requireService(serviceName);
-        if (mockMode) {
-            return demo.demoHealth(repo, env, healthPath);
-        }
         return actuatorHealthService.probe(repo, env, healthPath);
     }
 
@@ -113,9 +102,6 @@ public class ServiceImageController {
     public RollbackResultDto rollback(@Valid @RequestBody ImageRollbackRequest request) {
         EnvironmentName env = EnvironmentName.fromSlug(request.environment());
         RegisteredRepository repo = gitOps.requireService(request.serviceName());
-        if (mockMode) {
-            return demo.rollback(repo, env, request.targetImageTag(), request.reason());
-        }
         return rollbackService.rollback(request);
     }
 
@@ -145,7 +131,7 @@ public class ServiceImageController {
                 repo.getServiceName(),
                 repo.getArchitectureType().name(),
                 env.getSlug(),
-                env.isMockEnvironment(),
+                env.isSandboxEnvironment(),
                 live.found(),
                 live.found()
                         ? "Running " + runningTag + " in " + env.getDefaultNamespace()

@@ -3,10 +3,10 @@ export type ArchitectureType = 'MICROSERVICE' | 'FRONTEND' | 'MONOLITH';
 export interface EnvironmentInfo {
   slug: string;
   label: string;
-  mockEnvironment: boolean;
+  sandboxEnvironment: boolean;
   eksCluster: string;
   namespace: string;
-  tone: 'mock' | 'promotion';
+  tone: 'sandbox' | 'promotion';
 }
 
 export interface ContainerImage {
@@ -24,7 +24,7 @@ export interface ServiceDashboard {
   serviceName: string;
   architectureType: ArchitectureType;
   environment: string;
-  mockEnvironment: boolean;
+  sandboxEnvironment: boolean;
   hasRunningImage: boolean;
   statusMessage: string;
   latestRunningImage: ContainerImage | null;
@@ -196,10 +196,17 @@ export interface EksCluster {
   platformVersion: string;
 }
 
+export interface ClusterAccess {
+  mode: 'in-cluster' | 'kubeconfig' | 'default-kubeconfig';
+  kubeconfigPath: string;
+  pinnedContext: string;
+  contexts: string[];
+}
+
 export interface PortalConfig {
-  mockMode: boolean;
   awsRegion: string;
   defaultCluster: string;
   application: string;
   version: string;
+  clusterAccess: ClusterAccess;
 }

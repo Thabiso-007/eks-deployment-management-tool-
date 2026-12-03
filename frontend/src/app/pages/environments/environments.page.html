@@ -32,12 +32,12 @@
   </div>
 
   <div class="section-head">
-    <h2 class="section-title">Mock environments</h2>
-    <span class="chip chip--red">sandbox data · safe to break</span>
+    <h2 class="section-title">Sandbox environments</h2>
+    <span class="chip chip--red">dev clusters · safe to break</span>
   </div>
 
   <div class="grid env-grid">
-    @for (env of store.mockEnvironments(); track env.slug) {
+    @for (env of store.sandboxEnvironments(); track env.slug) {
       <article class="card env-card" [class.env-card--active]="store.selected() === env.slug">
         <header class="env-card__head">
           <div class="row" style="gap:8px">

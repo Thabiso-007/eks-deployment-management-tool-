@@ -135,7 +135,7 @@ function dashboard(r, env) {
     serviceName: r.serviceName,
     architectureType: r.architectureType,
     environment: env,
-    mockEnvironment: MOCK_ENVS.includes(env),
+    sandboxEnvironment: MOCK_ENVS.includes(env),
     hasRunningImage: Boolean(running),
     statusMessage: running
       ? `Running ${running.tag} · deployed via ArgoCD`
@@ -392,11 +392,12 @@ function apiReferenceHtml() {
   <header>
     <h1>EKS Deployment Management Portal · API reference</h1>
     <p>ALB ingress, ACM certificates, GHCR image history, rollback and actuator health checks — every mutation is a GitOps commit that ArgoCD deploys.</p>
-    <span class="badge">sandbox mock · port 8090</span>
+    <span class="badge">preview harness · port 8090</span>
   </header>
   <main>
     <div class="note">
-      <strong>You are viewing the sandbox reference page.</strong> In the Spring Boot backend, springdoc serves the
+      <strong>You are viewing the UI preview harness.</strong> It mirrors the Spring API for browser previews only.
+      In the Spring Boot backend, springdoc serves the
       generated OpenAPI 3 contract at <code>/v3/api-docs</code> and interactive Swagger UI at
       <code>/swagger-ui.html</code>. Swagger UI is disabled in the <code>prod</code> profile unless
       <code>SPRINGDOC_ENABLED=true</code> is set. Send <code>X-Actor</code> to identify the developer in the audit log.
@@ -495,11 +496,16 @@ const server = http.createServer(async (req, res) => {
 
     if (path === '/api/portal/config') {
       return json(res, 200, {
-        mockMode: true,
         awsRegion: 'af-south-1',
         defaultCluster: 'eks-enterprise-cluster',
         application: 'EKS Deployment Management Portal',
         version: '1.0.0',
+        clusterAccess: {
+          mode: 'kubeconfig',
+          kubeconfigPath: '~/.kube/config',
+          pinnedContext: '',
+          contexts: ['eks-dev-sandbox', 'eks-nonprod-cluster', 'eks-preprod-cluster', 'eks-prod-cluster'],
+        },
       });
     }
 
@@ -510,10 +516,10 @@ const server = http.createServer(async (req, res) => {
         ALL_ENVS.map((slug) => ({
           slug,
           label: slug.toUpperCase(),
-          mockEnvironment: MOCK_ENVS.includes(slug),
+          sandboxEnvironment: MOCK_ENVS.includes(slug),
           eksCluster: CLUSTERS[slug][0],
           namespace: CLUSTERS[slug][1],
-          tone: MOCK_ENVS.includes(slug) ? 'mock' : 'promotion',
+          tone: MOCK_ENVS.includes(slug) ? 'sandbox' : 'promotion',
         })),
       );
     }
@@ -724,5 +730,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Mock EKS DevOps API listening on http://0.0.0.0:${PORT} (8 environments, sandbox data)`);
+  console.log(`EKS DevOps API preview harness listening on http://0.0.0.0:${PORT} (8 environments)`);
 });
