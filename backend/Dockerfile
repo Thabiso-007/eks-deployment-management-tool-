@@ -1,3 +1,6 @@
+# Deployment image only — local development runs `mvn spring-boot:run` against PostgreSQL.
+# CI (.github/workflows/portal-ci.yml) builds and pushes this image to GHCR.
+
 # ---------- build ----------
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace

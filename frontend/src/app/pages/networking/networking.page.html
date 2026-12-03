@@ -33,6 +33,11 @@
       <span class="muted">DNS CNAME not yet propagated</span>
     </article>
     <article class="card mini-kpi">
+      <span class="eyebrow">Healthy ALB targets</span>
+      <strong [class.warn]="healthyTargets() < ingresses().length">{{ healthyTargets() }}<span class="mini-kpi__slash">/{{ ingresses().length }}</span></strong>
+      <span class="muted">Actuator health probe passing</span>
+    </article>
+    <article class="card mini-kpi">
       <span class="eyebrow">Expiring &lt; 45 days</span>
       <strong [class.warn]="expiring().length > 0">{{ expiring().length }}</strong>
       <span class="muted">Renew before the ALB rejects TLS</span>
@@ -111,7 +116,7 @@
         <div class="table-wrap">
           <table class="table">
             <thead>
-              <tr><th>Service</th><th>Host / path</th><th>ALB</th><th>Certificate</th><th></th></tr>
+              <tr><th>Service</th><th>Host / path</th><th>Actuator health</th><th>Certificate</th><th></th></tr>
             </thead>
             <tbody>
               @for (ingress of ingresses(); track ingress.serviceName) {
@@ -134,8 +139,26 @@
                       <span class="muted mono" style="font-size:10.5px">{{ ingress.path }}</span>
                     </div>
                   </td>
-                  <td class="mono muted" style="font-size:10.5px;max-width:180px;word-break:break-all">
-                    {{ ingress.albDnsName }}
+                  <td>
+                    @if (probeFor(ingress.serviceName); as healthProbe) {
+                      <button class="health-cell" [class.health-cell--down]="!healthProbe.albHealthy"
+                              (click)="probe(ingress.serviceName, ingress.healthcheckPath)"
+                              [title]="healthProbe.url + ' · HTTP ' + healthProbe.httpStatus + ' · ' + healthProbe.latencyMs + ' ms'">
+                        <span class="health-cell__dot"></span>
+                        <span class="health-cell__text">
+                          <span class="mono">{{ healthProbe.healthPath }}</span>
+                          <span class="health-cell__meta">
+                            {{ healthProbe.httpStatus || 'no response' }} · {{ healthProbe.latencyMs }} ms
+                          </span>
+                        </span>
+                        <app-icon name="refresh" [size]="10" />
+                      </button>
+                    } @else {
+                      <button class="btn btn--sm" [disabled]="probing() === ingress.serviceName"
+                              (click)="probe(ingress.serviceName, ingress.healthcheckPath)">
+                        {{ probing() === ingress.serviceName ? 'Probing…' : 'Check health' }}
+                      </button>
+                    }
                   </td>
                   <td>
                     @if (ingress.certificateArn) {

@@ -3,6 +3,8 @@ package com.devops.eksportal.service;
 import com.devops.eksportal.dto.PortalDtos.AcmCertificateDto;
 import com.devops.eksportal.dto.PortalDtos.AcmCertificateRequest;
 import com.devops.eksportal.dto.PortalDtos.AcmDnsValidationRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.acm.AcmClient;
 import software.amazon.awssdk.services.acm.model.*;
@@ -18,16 +20,21 @@ import java.util.UUID;
 @Service
 public class AwsAcmService {
 
+    private static final Logger log = LoggerFactory.getLogger(AwsAcmService.class);
+
     private final AcmClient acmClient;
     private final HelmValuesGitOpsService helmValuesGitOpsService;
     private final Route53DnsService route53DnsService;
+    private final AuditLog audit;
 
     public AwsAcmService(AcmClient acmClient,
                          HelmValuesGitOpsService helmValuesGitOpsService,
-                         Route53DnsService route53DnsService) {
+                         Route53DnsService route53DnsService,
+                         AuditLog audit) {
         this.acmClient = acmClient;
         this.helmValuesGitOpsService = helmValuesGitOpsService;
         this.route53DnsService = route53DnsService;
+        this.audit = audit;
     }
 
     public List<AcmCertificateDto> listCertificatesForEnvironment(String envSlug) {
@@ -73,6 +80,9 @@ public class AwsAcmService {
 
         RequestCertificateResponse response = acmClient.requestCertificate(builder.build());
         String certificateArn = response.certificateArn();
+        log.info("ACM certificate requested domain={} env={} arn={} sans={}",
+                request.domainName(), request.environment(), certificateArn,
+                request.subjectAlternativeNames());
 
         DescribeCertificateResponse detailRes = acmClient.describeCertificate(
                 DescribeCertificateRequest.builder().certificateArn(certificateArn).build()
@@ -90,6 +100,9 @@ public class AwsAcmService {
             );
         }
 
+        audit.certificateRequested(request.domainName(), request.environment(), certificateArn,
+                request.createRoute53ValidationRecords());
+
         return mapToDto(detailRes.certificate(), request.environment());
     }
 
@@ -103,8 +116,10 @@ public class AwsAcmService {
                 continue;
             }
             try {
-                route53DnsService.upsertValidationRecord(record.name(), record.value());
-            } catch (Exception ignored) {
+                String result = route53DnsService.upsertValidationRecord(record.name(), record.value());
+                log.info("Route 53 validation record {} -> {}", record.name(), result);
+            } catch (Exception ex) {
+                log.warn("Route 53 validation record could not be created for {}: {}", record.name(), ex.getMessage());
                 // Certificate issuance still works; the record can be created manually from the UI.
             }
         }

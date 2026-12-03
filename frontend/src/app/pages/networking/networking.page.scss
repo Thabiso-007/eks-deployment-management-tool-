@@ -60,3 +60,27 @@
   text-decoration: none;
 }
 .no-ingress:hover { border-color: var(--red-300); color: var(--red-700); background: var(--red-50); }
+
+.mini-kpi__slash { font-size: 14px; font-weight: 600; color: var(--ink-300); margin-left: 1px; }
+
+.health-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #cfeadd;
+  background: var(--ok-bg);
+  border-radius: 6px;
+  padding: 5px 8px;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  max-width: 220px;
+}
+.health-cell:hover { border-color: var(--ok); }
+.health-cell--down { border-color: var(--red-200); background: var(--red-50); }
+.health-cell__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+.health-cell--down .health-cell__dot { background: var(--red-600); }
+.health-cell__text { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.health-cell__text .mono { font-size: 10px; color: var(--ink-800); }
+.health-cell__meta { font-size: 9.5px; color: var(--ink-400); }
+.health-cell app-icon { color: var(--ink-300); }

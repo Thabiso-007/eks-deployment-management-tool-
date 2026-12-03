@@ -5,6 +5,7 @@ import { ApiService } from '../../core/api.service';
 import { EnvironmentStore } from '../../core/environment.store';
 import {
   AcmCertificate,
+  ActuatorHealth,
   AlbIngressState,
   ContainerImage,
   HelmValuesInspect,
@@ -81,6 +82,14 @@ export class ServiceDetailPage implements OnInit {
   protected readonly ingressError = signal<string | null>(null);
   protected readonly certBusy = signal(false);
   protected readonly certResult = signal<AcmCertificate | null>(null);
+  protected readonly health = signal<ActuatorHealth | null>(null);
+  protected readonly healthBusy = signal(false);
+  protected readonly healthPathPresets = [
+    { label: 'actuator health', path: '/actuator/health' },
+    { label: 'liveness', path: '/actuator/health/liveness' },
+    { label: 'readiness', path: '/actuator/health/readiness' },
+    { label: 'root', path: '/' },
+  ];
   protected readonly copied = signal(false);
 
   protected readonly repo = computed(() =>
@@ -194,6 +203,8 @@ export class ServiceDetailPage implements OnInit {
       error: () => this.repositories.set([]),
     });
 
+    this.runHealth();
+
     this.api.pipelines(environment).subscribe({
       next: (pipelines) => this.pipelines.set(pipelines.filter((p) => p.serviceName === name)),
       error: () => this.pipelines.set([]),
@@ -262,12 +273,36 @@ export class ServiceDetailPage implements OnInit {
           this.ingress.set(state);
           this.toast.success('Ingress written to Helm values', `${state.host} → ${state.helmValuesPath}`);
           this.api.helmValues(this.serviceName(), this.store.selected()).subscribe((helm) => this.helm.set(helm));
+          this.runHealth();
         },
         error: (err) => {
           this.saving.set(false);
           this.ingressError.set(err?.error?.detail ?? 'Could not update the Helm values file.');
         },
       });
+  }
+
+  /** Runs the Spring Boot Actuator probe that the ALB target group uses for this ingress. */
+  protected runHealth(): void {
+    if (!this.serviceName()) {
+      return;
+    }
+    this.healthBusy.set(true);
+    const healthPath = this.draft().healthcheckPath || undefined;
+    this.api.health(this.serviceName(), this.store.selected(), healthPath).subscribe({
+      next: (health) => {
+        this.health.set(health);
+        this.healthBusy.set(false);
+      },
+      error: () => {
+        this.healthBusy.set(false);
+      },
+    });
+  }
+
+  protected applyHealthPath(path: string): void {
+    this.patch('healthcheckPath', path);
+    this.runHealth();
   }
 
   protected requestCertificate(): void {

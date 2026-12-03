@@ -19,6 +19,20 @@ public final class PortalDtos {
             String tone
     ) {}
 
+    public record ActuatorHealthDto(
+            String serviceName,
+            String environment,
+            String url,
+            String healthPath,
+            int httpStatus,
+            String status,
+            long latencyMs,
+            boolean albHealthy,
+            String checkedAt,
+            String detail,
+            Map<String, String> albHealthCheck
+    ) {}
+
     public record EksClusterDto(
             String name,
             String version,

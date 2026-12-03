@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { EnvironmentStore } from '../../core/environment.store';
-import { AcmCertificate, AlbIngressState, RegisteredRepository } from '../../core/models';
+import { AcmCertificate, ActuatorHealth, AlbIngressState, RegisteredRepository } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { DaysUntilPipe } from '../../shared/days-until.pipe';
 import { IconComponent } from '../../shared/icon';
@@ -30,6 +30,8 @@ export class NetworkingPage {
   protected readonly requestOpen = signal(false);
   protected readonly busy = signal(false);
   protected readonly copiedHost = signal<string | null>(null);
+  protected readonly health = signal<Record<string, ActuatorHealth>>({});
+  protected readonly probing = signal<string | null>(null);
 
   protected readonly draft = signal({
     domainName: '',
@@ -43,6 +45,10 @@ export class NetworkingPage {
   protected readonly pending = computed(() =>
     this.certificates().filter((c) => c.status === 'PENDING_VALIDATION'),
   );
+  protected readonly healthyTargets = computed(
+    () => Object.values(this.health()).filter((probe) => probe.albHealthy).length,
+  );
+
   protected readonly expiring = computed(() => {
     const soon = Date.now() + 45 * 86_400_000;
     return this.issued().filter((c) => c.notAfter && new Date(c.notAfter).getTime() < soon);
@@ -66,6 +72,8 @@ export class NetworkingPage {
       next: (list) => {
         this.ingresses.set(list);
         this.loading.set(false);
+        this.health.set({});
+        list.forEach((ingress) => this.probe(ingress.serviceName, ingress.healthcheckPath));
       },
       error: () => {
         this.ingresses.set([]);
@@ -85,6 +93,22 @@ export class NetworkingPage {
       },
       error: () => this.repositories.set([]),
     });
+  }
+
+  /** Probes the Spring Boot Actuator endpoint that the ALB target group uses for this ingress. */
+  protected probe(serviceName: string, healthPath?: string): void {
+    this.probing.set(serviceName);
+    this.api.health(serviceName, this.store.selected(), healthPath).subscribe({
+      next: (probe) => {
+        this.health.update((state) => ({ ...state, [serviceName]: probe }));
+        this.probing.set(null);
+      },
+      error: () => this.probing.set(null),
+    });
+  }
+
+  protected probeFor(serviceName: string): ActuatorHealth | null {
+    return this.health()[serviceName] ?? null;
   }
 
   protected toggleCert(arn: string): void {

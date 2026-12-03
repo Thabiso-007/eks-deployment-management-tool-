@@ -5,7 +5,7 @@ A DevOps control plane for **AWS EKS** that lets developers manage **ALB ingress
 Every change is written into the **per-environment Helm values file** that **ArgoCD** deploys, so Git stays the
 single source of truth.
 
-- **Backend:** Spring Boot 3.4 · Java 21 · AWS SDK v2 (ACM, EKS, Route 53, STS) · Fabric8 Kubernetes client · PostgreSQL/H2
+- **Backend:** Spring Boot 3.4 · Java 21 · AWS SDK v2 (ACM, EKS, Route 53, STS) · Fabric8 Kubernetes client · PostgreSQL + Flyway
 - **Frontend:** Angular 21 (standalone components, signals, zoneless) · red & white engineering console theme
 - **Delivery:** GitHub Actions → GHCR → Helm values commit → ArgoCD → EKS
 - **Ingress:** AWS Load Balancer Controller (ALB) annotations, TLS from AWS Certificate Manager
@@ -23,6 +23,7 @@ single source of truth.
 | **ALB ingress editor** | Service detail → ALB ingress | Generates `alb.ingress.kubernetes.io/*` annotations, host/path rules and TLS block into Helm values |
 | **ACM certificates** | Ingress & TLS, Service detail | Requests DNS-validated certificates, shows the CNAME validation records, injects the ARN into the ingress values |
 | **Register repositories** | Repositories | Microservices, Angular frontends **and monoliths** — configurable GitHub URL + `values-{env}.yaml` path pattern |
+| **Actuator health per ingress** | Ingress & TLS, Service detail | Probes `/actuator/health` (liveness/readiness presets) in-cluster and writes the same path + thresholds into the ALB target-group annotations |
 | **Environments** | Top bar / Environments | `dev`, `dev-1`, `dev-2`, `dev-3` (mock) · `sit`, `uat`, `hotfix`, `prod` (promotion) |
 | **Delivery board** | Delivery | GitHub Actions workflow runs + ArgoCD sync/health per application |
 
@@ -88,20 +89,31 @@ npm install
 npm start                          # http://localhost:4200
 ```
 
-### Option B — full stack
+### Option B — full stack (PostgreSQL, no Docker)
+
+Docker is **not** used for local development; images are only built by CI when deploying. Run everything
+natively:
 
 ```bash
-# backend (JDK 21 + Maven)
+# 1. PostgreSQL (local install or a dev RDS instance)
+createdb eksportal
+psql -c "CREATE USER eksportal WITH PASSWORD 'eksportal';"
+psql -c "GRANT ALL PRIVILEGES ON DATABASE eksportal TO eksportal;"
+
+# 2. Backend (JDK 21 + Maven) — Flyway creates the schema on first start
 cd backend
+export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/eksportal
+export SPRING_DATASOURCE_USERNAME=eksportal
+export SPRING_DATASOURCE_PASSWORD=eksportal
 mvn spring-boot:run                # http://localhost:8080
 
-# frontend (proxy points at 8090, switch it to 8080 if you run the real backend)
+# 3. Frontend — change proxy.conf.json target to http://127.0.0.1:8080
 cd frontend
 npm start
 ```
 
-> To point the dev proxy at the Spring backend, change `target` in `frontend/proxy.conf.json` to
-> `http://127.0.0.1:8080`. The mock server exists only so the UI can be explored without Java/AWS.
+> The mock server exists only so the UI can be explored without Java/AWS/PostgreSQL. Point
+> `frontend/proxy.conf.json` at `http://127.0.0.1:8080` when the Spring backend is running.
 
 ### Going live
 
@@ -126,6 +138,7 @@ export SPRING_DATASOURCE_URL=jdbc:postgresql://...
 | GET | `/api/services?environment=dev` | Service dashboards (running image, 5-image history, Argo state) |
 | GET | `/api/services/{service}?environment=dev` | Single service dashboard |
 | GET | `/api/services/{service}/images?environment=dev` | Last 5 GHCR images |
+| GET | `/api/services/{service}/health?environment=dev&healthPath=/actuator/health` | Actuator probe + ALB target-group verdict |
 | POST | `/api/services/rollback` | `{serviceName, environment, targetImageTag, reason, triggerArgoSync}` |
 | GET | `/api/repositories` | Registered repos (microservice/frontend/monolith) |
 | POST | `/api/repositories` | Register repo + Helm values path pattern |
@@ -140,6 +153,22 @@ export SPRING_DATASOURCE_URL=jdbc:postgresql://...
 | GET | `/api/eks/clusters` | EKS control planes (AWS EKS API): version, status, endpoint |
 
 Errors use RFC 7807 `ProblemDetail` (`title`, `detail`, `status`).
+
+### Configuration reference
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/eksportal` | PostgreSQL / RDS endpoint |
+| `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | `eksportal` | DB credentials (use a secret in EKS) |
+| `FLYWAY_ENABLED` | `true` | Run schema migrations on start |
+| `DB_POOL_SIZE` | `10` | Hikari maximum pool size |
+| `DEVOPS_MOCK_MODE` | `true` | Sandbox data vs live AWS/GitHub/EKS |
+| `ACTUATOR_HEALTH_PATH` | `/actuator/health` | Default ALB health check path |
+| `HEALTH_CONNECT_TIMEOUT_MS` / `HEALTH_REQUEST_TIMEOUT_MS` | `3000` / `4000` | Actuator probe timeouts |
+| `LOG_LEVEL_APP` | `INFO` | Application log level |
+| `GITHUB_TOKEN` / `GITHUB_ORG` | — | Values-file commits + GHCR reads |
+| `ARGOCD_SERVER_URL` / `ARGOCD_AUTH_TOKEN` | — | Sync triggers and status |
+| `AWS_REGION` | `af-south-1` | ACM/EKS/Route 53 region |
 
 ---
 
@@ -231,8 +260,37 @@ The editor maps UI fields to annotations:
 | Certificate | `alb.ingress.kubernetes.io/certificate-arn` |
 | TLS policy | `alb.ingress.kubernetes.io/ssl-policy` |
 | Ingress group | `alb.ingress.kubernetes.io/group.name` |
-| Health check path | `alb.ingress.kubernetes.io/healthcheck-path` |
+| Actuator health path | `alb.ingress.kubernetes.io/healthcheck-path` |
+| Probe interval / timeout | `alb.ingress.kubernetes.io/healthcheck-interval-seconds` / `healthcheck-timeout-seconds` |
+| Healthy / unhealthy thresholds | `alb.ingress.kubernetes.io/healthy-threshold-count` / `unhealthy-threshold-count` |
+| Success codes | `alb.ingress.kubernetes.io/success-codes` |
 | WAF | `alb.ingress.kubernetes.io/wafv2-acl-arn` |
+
+### 6.4 Actuator health checks per ingress
+
+Every ingress the portal writes carries the Spring Boot Actuator health check, and the portal can run that same
+probe on demand:
+
+- Path defaults to the service's registered `healthCheckPath` (`/actuator/health`), with presets for
+  `/actuator/health/liveness` and `/actuator/health/readiness` — the endpoints exposed by
+  `management.endpoint.health.probes.enabled=true`.
+- The probe is executed **in-cluster** against
+  `http://{service}.{namespace}.svc.cluster.local:{port}{healthPath}` with a 3 s connect / 4 s request
+  timeout, so a failure means the workload is unhealthy rather than the ALB or certificate.
+- The result (HTTP status, `UP`/`DOWN`, latency, response body) is returned by
+  `GET /api/services/{service}/health` and shown in the UI; healthy targets are summarised on the
+  Ingress & TLS page.
+- The same path and thresholds are written to the values file, so the ALB target group and the portal agree:
+
+```yaml
+alb.ingress.kubernetes.io/healthcheck-path: /actuator/health
+alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
+alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
+alb.ingress.kubernetes.io/success-codes: 200-399
+alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+```
 
 ---
 
@@ -252,7 +310,33 @@ portal matches the running image digest from EKS with the GHCR tag.
 
 ---
 
-## 8. Deploy the portal itself
+## 8. Logging & observability
+
+Logs are plain SLF4J/Logback to stdout (CloudWatch-friendly), with a request id and the acting developer in the
+MDC so a UI action can be traced end to end.
+
+| Logger | Purpose |
+|---|---|
+| `com.devops.eksportal.request` | One line per API call: method, path, status, duration |
+| `AUDIT` | Every mutation: repo registered/removed, image rollback (with from/to tags + commit), ingress upsert/delete, ACM request |
+| `com.devops.eksportal.service.*` | Git commits, ArgoCD sync results, actuator probe results, Route 53 record creation |
+| `com.devops.eksportal.controller.*` | Repository registration details |
+
+```text
+2026-12-03T15:41:02.184+02:00 INFO  [req=8f2c41de] [actor=thabiso.m] [http-nio-8080-exec-3] c.d.e.request.RequestLoggingFilter - POST /api/services/rollback -> 200 (143 ms)
+2026-12-03T15:41:02.180+02:00 WARN  [req=8f2c41de] [actor=thabiso.m] [http-nio-8080-exec-3] AUDIT - image-rollback actor=thabiso.m service=payments-api env=prod from=2.14.3 to=2.13.9 commit=9f3c2ac1 reason=5xx spike
+```
+
+- Request id: send `X-Request-Id` to correlate with the load balancer/ingress logs (the portal echoes it back).
+- Actor: send `X-Actor` (or `X-Developer`) with the user's email; defaults to `developer`.
+- Levels: `LOG_LEVEL_APP` (default `INFO`), `AUDIT` at `INFO`; tune at runtime via
+  `POST /actuator/loggers/{name}` — `loggers` is exposed.
+- Health: `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` with details enabled;
+  the Helm chart probes liveness/readiness on those paths.
+
+---
+
+## 9. Deploy the portal itself
 
 ```bash
 helm upgrade --install deploy-control deploy/helm/eks-devops-portal \
@@ -264,22 +348,27 @@ helm upgrade --install deploy-control deploy/helm/eks-devops-portal \
   --set ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"=arn:aws:acm:...
 ```
 
+Dockerfiles exist **only** for deployment: `deploy/helm` + CI build the images, local development runs
+`mvn spring-boot:run` and `npm start` against a native PostgreSQL.
+
 ArgoCD application manifest: [`deploy/argocd/application.yaml`](deploy/argocd/application.yaml).
 CI: [`.github/workflows/portal-ci.yml`](.github/workflows/portal-ci.yml) builds/tests both apps, pushes multi-arch
 images to GHCR, bumps images and triggers the ArgoCD sync.
 
 ---
 
-## 9. Repository layout
+## 10. Repository layout
 
 ```
 backend/                     Spring Boot 3 / Java 21 API
   src/main/java/com/devops/eksportal/
-    config/                  AWS + Kubernetes + REST clients, CORS
+    config/                  AWS + Kubernetes + REST clients, CORS, request logging filter
     controller/              REST endpoints (services, ingress, certificates, repos, pipelines)
-    service/                 ACM, EKS/K8s, GHCR, GitHub, ArgoCD, Helm values GitOps, rollback, demo data
+    service/                 ACM, EKS/K8s, GHCR, GitHub, ArgoCD, Helm values GitOps, rollback,
+                             actuator health probes, audit log, demo data
     model/ repository/ dto/  JPA entities, repositories, DTO records
   src/main/resources/application.yml
+  src/main/resources/db/migration/      Flyway schema (PostgreSQL)
 frontend/                    Angular 21 SPA (signals, standalone, zoneless)
   src/app/core/              typed API client, environment store, toasts
   src/app/shared/            icon set, status pills, image timeline, rollback dialog
@@ -293,7 +382,7 @@ deploy/argocd/               ArgoCD Application
 
 ---
 
-## 10. Design notes
+## 11. Design notes
 
 - **Red & white brand:** `--red-600 #d0021b` for primary actions and environment emphasis, white surfaces, ink
   greys for data density. Mock environments use red dots/pills, promotion environments solid dark pills.
@@ -313,7 +402,7 @@ deploy/argocd/               ArgoCD Application
 
 ---
 
-## 11. Notes for local preview
+## 12. Notes for local preview
 
 `frontend/angular.json` sets `allowedHosts: true` for the dev server so the hosted preview domain can load the app,
 and `proxy.conf.json` forwards `/api` to the mock server on port 8090. Both are development-only settings — remove

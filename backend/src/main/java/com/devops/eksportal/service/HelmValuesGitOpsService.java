@@ -6,6 +6,8 @@ import com.devops.eksportal.dto.PortalDtos.HelmValuesInspectDto;
 import com.devops.eksportal.model.EnvironmentName;
 import com.devops.eksportal.model.RegisteredRepository;
 import com.devops.eksportal.repository.RegisteredRepositoryDao;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.yaml.snakeyaml.DumperOptions;
@@ -23,12 +25,16 @@ import java.util.*;
 @Service
 public class HelmValuesGitOpsService {
 
+    private static final Logger log = LoggerFactory.getLogger(HelmValuesGitOpsService.class);
+
     private static final String ALB_INGRESS_CLASS = "alb";
     private static final String DEFAULT_SSL_POLICY = "ELBSecurityPolicy-TLS13-1-2-2021-06";
 
     private final RegisteredRepositoryDao repositoryDao;
     private final GitHubContentClient githubClient;
     private final ArgoCdService argoCdService;
+    private final ActuatorHealthService actuatorHealthService;
+    private final AuditLog audit;
 
     @Value("${devops.github.default-org:enterprise-org}")
     private String defaultOrg;
@@ -38,10 +44,14 @@ public class HelmValuesGitOpsService {
 
     public HelmValuesGitOpsService(RegisteredRepositoryDao repositoryDao,
                                    GitHubContentClient githubClient,
-                                   ArgoCdService argoCdService) {
+                                   ArgoCdService argoCdService,
+                                   ActuatorHealthService actuatorHealthService,
+                                   AuditLog audit) {
         this.repositoryDao = repositoryDao;
         this.githubClient = githubClient;
         this.argoCdService = argoCdService;
+        this.actuatorHealthService = actuatorHealthService;
+        this.audit = audit;
     }
 
     public String resolveValuesPath(String pattern, EnvironmentName environment) {
@@ -125,6 +135,8 @@ public class HelmValuesGitOpsService {
                 owner(repo), repositoryName(repo), path, repo.getDefaultBranch(), updated, commitMessage
         ).commitSha();
 
+        log.info("Rollback values committed service={} env={} tag={} path={} commit={}",
+                repo.getServiceName(), environment.getSlug(), tag, path, commitSha);
         return commitSha;
     }
 
@@ -146,9 +158,8 @@ public class HelmValuesGitOpsService {
         annotations.put("alb.ingress.kubernetes.io/listen-ports", "[{\"HTTPS\":443},{\"HTTP\":80}]");
         annotations.put("alb.ingress.kubernetes.io/ssl-redirect", "443");
         annotations.put("alb.ingress.kubernetes.io/ssl-policy", sslPolicy);
-        annotations.put("alb.ingress.kubernetes.io/healthcheck-path", healthcheckPath);
-        annotations.put("alb.ingress.kubernetes.io/healthcheck-interval-seconds", "15");
-        annotations.put("alb.ingress.kubernetes.io/success-codes", "200-399");
+        // Actuator health check: the ALB target group probes the same endpoint the developers see in Spring Boot.
+        annotations.putAll(actuatorHealthService.albHealthCheck(healthcheckPath));
         if (request.certificateArn() != null && !request.certificateArn().isBlank()) {
             annotations.put("alb.ingress.kubernetes.io/certificate-arn", request.certificateArn());
         }
@@ -189,8 +200,15 @@ public class HelmValuesGitOpsService {
                 "feat(ingress): ALB ingress + TLS for " + request.host() + " on " + environment.getSlug()
         ).commitSha();
 
+        audit.ingressUpsert(repo.getServiceName(), environment.getSlug(), request.host(), healthcheckPath,
+                request.certificateArn(), commitShas);
+        log.info("ALB ingress written service={} env={} host={} path={} healthPath={} valuesPath={} commit={}",
+                repo.getServiceName(), environment.getSlug(), request.host(), pathValue,
+                healthcheckPath, path, commitShas);
+
         if (request.triggerArgoSync()) {
-            argoCdService.sync(argoAppName(repo, environment));
+            String sync = argoCdService.sync(argoAppName(repo, environment));
+            log.info("ArgoCD sync requested app={} result={}", argoAppName(repo, environment), sync);
         }
 
         return buildIngressState(repo, environment, path, annotations, request.host(), pathValue,
@@ -209,10 +227,14 @@ public class HelmValuesGitOpsService {
         ingress.put("annotations", annotations);
         root.put("ingress", ingress);
 
-        return githubClient.writeFile(
+        String commit = githubClient.writeFile(
                 owner(repo), repositoryName(repo), path, repo.getDefaultBranch(), dump(root),
                 "chore(tls): attach ACM certificate " + certificateArn + " on " + environment.getSlug()
         ).commitSha();
+
+        log.info("ACM certificate injected into values service={} env={} arn={} path={} commit={}",
+                repo.getServiceName(), environment.getSlug(), certificateArn, path, commit);
+        return commit;
     }
 
     public String argoAppName(RegisteredRepository repo, EnvironmentName environment) {

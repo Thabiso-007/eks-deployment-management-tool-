@@ -23,6 +23,7 @@ public class ServiceImageController {
     private final ImageRollbackService rollbackService;
     private final HelmValuesGitOpsService gitOps;
     private final ArgoCdService argoCdService;
+    private final ActuatorHealthService actuatorHealthService;
 
     @Value("${devops.aws.mock-mode:true}")
     private boolean mockMode;
@@ -33,7 +34,8 @@ public class ServiceImageController {
                                   KubernetesEksService kubernetesService,
                                   ImageRollbackService rollbackService,
                                   HelmValuesGitOpsService gitOps,
-                                  ArgoCdService argoCdService) {
+                                  ArgoCdService argoCdService,
+                                  ActuatorHealthService actuatorHealthService) {
         this.repositoryDao = repositoryDao;
         this.demo = demo;
         this.ghcrImageService = ghcrImageService;
@@ -41,6 +43,7 @@ public class ServiceImageController {
         this.rollbackService = rollbackService;
         this.gitOps = gitOps;
         this.argoCdService = argoCdService;
+        this.actuatorHealthService = actuatorHealthService;
     }
 
     @GetMapping
@@ -78,6 +81,21 @@ public class ServiceImageController {
                 ? repo.getGhcrImageName().substring(repo.getGhcrImageName().lastIndexOf('/') + 1)
                 : repo.getGhcrImageName();
         return ghcrImageService.recentImages(gitOps.owner(repo), packageName, live.runningImage());
+    }
+
+    /**
+     * Runs the Actuator health probe used by the ALB target group for this service's ingress.
+     */
+    @GetMapping("/{serviceName}/health")
+    public ActuatorHealthDto health(@PathVariable String serviceName,
+                                    @RequestParam(defaultValue = "dev") String environment,
+                                    @RequestParam(required = false) String healthPath) {
+        EnvironmentName env = EnvironmentName.fromSlug(environment);
+        RegisteredRepository repo = gitOps.requireService(serviceName);
+        if (mockMode) {
+            return demo.demoHealth(repo, env, healthPath);
+        }
+        return actuatorHealthService.probe(repo, env, healthPath);
     }
 
     @PostMapping("/rollback")

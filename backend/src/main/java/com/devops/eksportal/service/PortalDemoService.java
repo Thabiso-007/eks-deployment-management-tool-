@@ -6,6 +6,8 @@ import com.devops.eksportal.model.RegisteredRepository;
 import com.devops.eksportal.model.ServiceArchitectureType;
 import com.devops.eksportal.repository.RegisteredRepositoryDao;
 import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -22,10 +24,13 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class PortalDemoService {
 
+    private static final Logger log = LoggerFactory.getLogger(PortalDemoService.class);
+
     private static final List<String> MOCK_ENVS = List.of("dev", "dev-1", "dev-2", "dev-3");
     private static final List<String> PROMOTION_ENVS = List.of("sit", "uat", "hotfix", "prod");
 
     private final RegisteredRepositoryDao repositoryDao;
+    private final ActuatorHealthService actuatorHealthService;
 
     @Value("${devops.aws.mock-mode:true}")
     private boolean mockMode;
@@ -47,8 +52,10 @@ public class PortalDemoService {
         TAG_CATALOG.put("loyalty-api", List.of("1.2.5", "1.2.4", "1.2.2", "1.1.9", "1.1.5"));
     }
 
-    public PortalDemoService(RegisteredRepositoryDao repositoryDao) {
+    public PortalDemoService(RegisteredRepositoryDao repositoryDao,
+                             ActuatorHealthService actuatorHealthService) {
         this.repositoryDao = repositoryDao;
+        this.actuatorHealthService = actuatorHealthService;
     }
 
     @PostConstruct
@@ -87,6 +94,9 @@ public class PortalDemoService {
         });
         seedCertificates();
         seedIngresses();
+        log.info("Sandbox mode active: seeded {} repositories, {} certificates and {} ALB ingresses across {} environments",
+                repositoryDao.count(), certificates.values().stream().mapToInt(List::size).sum(),
+                ingresses.size(), concat(MOCK_ENVS, PROMOTION_ENVS));
     }
 
     private RegisteredRepository repo(String service, ServiceArchitectureType type, String url, String pattern,
@@ -347,7 +357,7 @@ public class PortalDemoService {
         annotations.put("alb.ingress.kubernetes.io/ssl-redirect", "443");
         annotations.put("alb.ingress.kubernetes.io/ssl-policy", "ELBSecurityPolicy-TLS13-1-2-2021-06");
         annotations.put("alb.ingress.kubernetes.io/group.name", groupName);
-        annotations.put("alb.ingress.kubernetes.io/healthcheck-path", "/actuator/health");
+        annotations.putAll(actuatorHealthService.albHealthCheck("/actuator/health"));
 
         String arn = certificatesFor(environment.getSlug()).stream()
                 .filter(c -> "ISSUED".equals(c.status()))
@@ -415,13 +425,15 @@ public class PortalDemoService {
         if (request.groupName() != null && !request.groupName().isBlank()) {
             annotations.put("alb.ingress.kubernetes.io/group.name", request.groupName());
         }
-        annotations.put("alb.ingress.kubernetes.io/healthcheck-path",
-                request.healthcheckPath() != null ? request.healthcheckPath() : repo.getHealthCheckPath());
+        annotations.putAll(actuatorHealthService.albHealthCheck(
+                request.healthcheckPath() != null ? request.healthcheckPath() : repo.getHealthCheckPath()));
         if (request.certificateArn() != null && !request.certificateArn().isBlank()) {
             annotations.put("alb.ingress.kubernetes.io/certificate-arn", request.certificateArn());
         }
 
         String helmPath = repo.getHelmValuesPathPattern().replace("{env}", environment.getSlug());
+        String resolvedHealthPath = actuatorHealthService.normalizePath(
+                request.healthcheckPath() != null ? request.healthcheckPath() : repo.getHealthCheckPath());
         AlbIngressStateDto state = new AlbIngressStateDto(
                 repo.getServiceName(),
                 environment.getSlug(),
@@ -436,7 +448,7 @@ public class PortalDemoService {
                 request.certificateArn(),
                 annotations.get("alb.ingress.kubernetes.io/ssl-policy"),
                 request.groupName(),
-                request.healthcheckPath(),
+                resolvedHealthPath,
                 annotations,
                 helmPath,
                 buildHelmYaml(repo.getServiceName(), environment, request.host(), request.path(),
@@ -525,6 +537,36 @@ public class PortalDemoService {
         sb.append("namespace: ").append(environment.getDefaultNamespace()).append("\n");
         sb.append("cluster: ").append(environment.getEksCluster()).append("\n");
         return sb.toString();
+    }
+
+    public ActuatorHealthDto demoHealth(RegisteredRepository repo, EnvironmentName environment, String overridePath) {
+        String healthPath = actuatorHealthService.normalizePath(
+                overridePath != null && !overridePath.isBlank() ? overridePath : repo.getHealthCheckPath());
+        boolean up = !hasNoImage(repo.getServiceName(), environment.getSlug());
+        int port = repo.getServicePort() != null ? repo.getServicePort() : 8080;
+        String url = "http://" + repo.getServiceName() + "." + environment.getDefaultNamespace()
+                + ".svc.cluster.local:" + port + healthPath;
+        int latency = 9 + Math.abs((repo.getServiceName() + environment.getSlug()).hashCode() % 48);
+
+        String detail = up
+                ? "{\"status\":\"UP\",\"components\":{\"db\":{\"status\":\"UP\"},"
+                        + "\"diskSpace\":{\"status\":\"UP\"},\"ping\":{\"status\":\"UP\"},"
+                        + "\"readinessState\":{\"status\":\"UP\"}}}"
+                : "No ready endpoints — the deployment has no running pods, so the ALB target group would be marked unhealthy.";
+
+        return new ActuatorHealthDto(
+                repo.getServiceName(),
+                environment.getSlug(),
+                url,
+                healthPath,
+                up ? 200 : 0,
+                up ? "UP" : "UNREACHABLE",
+                up ? latency : 3000,
+                up,
+                Instant.now().toString(),
+                detail,
+                actuatorHealthService.albHealthCheck(healthPath)
+        );
     }
 
     public List<EksClusterDto> demoClusters() {

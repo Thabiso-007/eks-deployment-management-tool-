@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AcmCertificate,
+  ActuatorHealth,
   AcmCertificateRequest,
   AlbIngressConfigRequest,
   AlbIngressState,
@@ -46,6 +47,14 @@ export class ApiService {
     return this.http.get<ContainerImage[]>(`${this.base}/services/${serviceName}/images`, {
       params: this.env(environment),
     });
+  }
+
+  health(serviceName: string, environment: string, healthPath?: string): Observable<ActuatorHealth> {
+    let params = this.env(environment);
+    if (healthPath) {
+      params = params.set('healthPath', healthPath);
+    }
+    return this.http.get<ActuatorHealth>(`${this.base}/services/${serviceName}/health`, { params });
   }
 
   rollback(payload: ImageRollbackRequest): Observable<RollbackResult> {

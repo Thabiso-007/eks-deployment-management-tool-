@@ -206,6 +206,12 @@ function annotationsFor(env, host, group, certArn, scheme) {
     'alb.ingress.kubernetes.io/ssl-policy': 'ELBSecurityPolicy-TLS13-1-2-2021-06',
     'alb.ingress.kubernetes.io/group.name': group,
     'alb.ingress.kubernetes.io/healthcheck-path': '/actuator/health',
+    'alb.ingress.kubernetes.io/healthcheck-interval-seconds': '15',
+    'alb.ingress.kubernetes.io/healthcheck-timeout-seconds': '5',
+    'alb.ingress.kubernetes.io/healthy-threshold-count': '2',
+    'alb.ingress.kubernetes.io/unhealthy-threshold-count': '3',
+    'alb.ingress.kubernetes.io/success-codes': '200-399',
+    'alb.ingress.kubernetes.io/healthcheck-protocol': 'HTTP',
     ...(certArn ? { 'alb.ingress.kubernetes.io/certificate-arn': certArn } : {}),
   };
 }
@@ -482,6 +488,34 @@ const server = http.createServer(async (req, res) => {
       if (!r) return json(res, 404, { detail: `Service '${service}' is not registered.` });
       if (segments.length === 3) return json(res, 200, dashboard(r, env));
       if (segments[3] === 'images') return json(res, 200, imagesFor(service, env));
+      if (segments[3] === 'health') {
+        const healthPath = url.searchParams.get('healthPath') || r.healthCheckPath || '/actuator/health';
+        const up = !noImage(service, env);
+        const seed = Math.abs(hash(service + env));
+        return json(res, 200, {
+          serviceName: service,
+          environment: env,
+          url: `http://${service}.${CLUSTERS[env][1]}.svc.cluster.local:${r.servicePort}${healthPath}`,
+          healthPath,
+          httpStatus: up ? 200 : 0,
+          status: up ? 'UP' : 'UNREACHABLE',
+          latencyMs: up ? 9 + (seed % 48) : 3000,
+          albHealthy: up,
+          checkedAt: now(),
+          detail: up
+            ? '{"status":"UP","components":{"db":{"status":"UP"},"diskSpace":{"status":"UP"},"ping":{"status":"UP"},"readinessState":{"status":"UP"}}}'
+            : 'No ready endpoints — the deployment has no running pods, so the ALB target group would be marked unhealthy.',
+          albHealthCheck: {
+            'alb.ingress.kubernetes.io/healthcheck-path': healthPath,
+            'alb.ingress.kubernetes.io/healthcheck-interval-seconds': '15',
+            'alb.ingress.kubernetes.io/healthcheck-timeout-seconds': '5',
+            'alb.ingress.kubernetes.io/healthy-threshold-count': '2',
+            'alb.ingress.kubernetes.io/unhealthy-threshold-count': '3',
+            'alb.ingress.kubernetes.io/success-codes': '200-399',
+            'alb.ingress.kubernetes.io/healthcheck-protocol': 'HTTP',
+          },
+        });
+      }
     }
 
     if (path === '/api/ingress' && req.method === 'GET') {

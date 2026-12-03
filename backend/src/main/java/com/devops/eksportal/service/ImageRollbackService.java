@@ -5,6 +5,8 @@ import com.devops.eksportal.dto.PortalDtos.ImageRollbackRequest;
 import com.devops.eksportal.dto.PortalDtos.RollbackResultDto;
 import com.devops.eksportal.model.EnvironmentName;
 import com.devops.eksportal.model.RegisteredRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -18,19 +20,24 @@ import java.util.Optional;
 @Service
 public class ImageRollbackService {
 
+    private static final Logger log = LoggerFactory.getLogger(ImageRollbackService.class);
+
     private final HelmValuesGitOpsService gitOps;
     private final GhcrImageService ghcrImageService;
     private final KubernetesEksService kubernetesService;
     private final ArgoCdService argoCdService;
+    private final AuditLog audit;
 
     public ImageRollbackService(HelmValuesGitOpsService gitOps,
                                 GhcrImageService ghcrImageService,
                                 KubernetesEksService kubernetesService,
-                                ArgoCdService argoCdService) {
+                                ArgoCdService argoCdService,
+                                AuditLog audit) {
         this.gitOps = gitOps;
         this.ghcrImageService = ghcrImageService;
         this.kubernetesService = kubernetesService;
         this.argoCdService = argoCdService;
+        this.audit = audit;
     }
 
     public RollbackResultDto rollback(ImageRollbackRequest request) {
@@ -67,6 +74,12 @@ public class ImageRollbackService {
         if (request.triggerArgoSync()) {
             syncStatus = argoCdService.sync(gitOps.argoAppName(repo, environment));
         }
+
+        log.warn("Rollback service={} env={} {} -> {} commit={} argo={}",
+                repo.getServiceName(), environment.getSlug(), previousTag,
+                request.targetImageTag(), commitSha, syncStatus);
+        audit.rollback(repo.getServiceName(), environment.getSlug(), previousTag,
+                request.targetImageTag(), commitSha, request.reason());
 
         return new RollbackResultDto(
                 repo.getServiceName(),

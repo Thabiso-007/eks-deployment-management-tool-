@@ -18,7 +18,15 @@ backend:
     DEVOPS_MOCK_MODE: "false"
     AWS_REGION: af-south-1
     EKS_CLUSTER_NAME: eks-enterprise-cluster
+    # PostgreSQL (Amazon RDS / Aurora) — Flyway migrates the schema on startup.
     SPRING_DATASOURCE_URL: jdbc:postgresql://portal-db.cluster-xxxx.af-south-1.rds.amazonaws.com:5432/eksportal
+    FLYWAY_ENABLED: "true"
+    DB_POOL_SIZE: "10"
+    # Actuator health check used for every ALB target group this portal manages.
+    ACTUATOR_HEALTH_PATH: /actuator/health
+    HEALTH_CONNECT_TIMEOUT_MS: "3000"
+    HEALTH_REQUEST_TIMEOUT_MS: "4000"
+    LOG_LEVEL_APP: INFO
     GITHUB_ORG: enterprise-org
     ARGOCD_SERVER_URL: https://argocd.internal.enterprise.io
   existingSecret: eks-devops-portal-secrets # keys: GITHUB_TOKEN, ARGOCD_AUTH_TOKEN, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD

@@ -1,3 +1,6 @@
+# Deployment image only — local development runs `npm start` against the API.
+# CI (.github/workflows/portal-ci.yml) builds and pushes this image to GHCR.
+
 # ---------- build ----------
 FROM node:22-alpine AS build
 WORKDIR /workspace

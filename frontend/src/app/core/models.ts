@@ -173,6 +173,20 @@ export interface PipelineStatus {
   runUrl: string;
 }
 
+export interface ActuatorHealth {
+  serviceName: string;
+  environment: string;
+  url: string;
+  healthPath: string;
+  httpStatus: number;
+  status: string;
+  latencyMs: number;
+  albHealthy: boolean;
+  checkedAt: string;
+  detail: string;
+  albHealthCheck: Record<string, string>;
+}
+
 export interface EksCluster {
   name: string;
   version: string;

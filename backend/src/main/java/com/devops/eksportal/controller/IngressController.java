@@ -4,6 +4,7 @@ import com.devops.eksportal.dto.PortalDtos.AlbIngressConfigRequest;
 import com.devops.eksportal.dto.PortalDtos.AlbIngressStateDto;
 import com.devops.eksportal.model.EnvironmentName;
 import com.devops.eksportal.model.RegisteredRepository;
+import com.devops.eksportal.service.AuditLog;
 import com.devops.eksportal.service.HelmValuesGitOpsService;
 import com.devops.eksportal.service.KubernetesEksService;
 import com.devops.eksportal.service.PortalDemoService;
@@ -25,15 +26,18 @@ public class IngressController {
     private final PortalDemoService demo;
     private final HelmValuesGitOpsService gitOps;
     private final KubernetesEksService kubernetesService;
+    private final AuditLog audit;
 
     @Value("${devops.aws.mock-mode:true}")
     private boolean mockMode;
 
     public IngressController(PortalDemoService demo, HelmValuesGitOpsService gitOps,
-                             KubernetesEksService kubernetesService) {
+                             KubernetesEksService kubernetesService,
+                             AuditLog audit) {
         this.demo = demo;
         this.gitOps = gitOps;
         this.kubernetesService = kubernetesService;
+        this.audit = audit;
     }
 
     @GetMapping
@@ -82,6 +86,7 @@ public class IngressController {
         if (mockMode) {
             demo.deleteIngress(serviceName, env.getSlug());
         }
+        audit.ingressDeleted(serviceName, env.getSlug());
         return ResponseEntity.noContent().build();
     }
 }

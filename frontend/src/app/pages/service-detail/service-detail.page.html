@@ -272,8 +272,15 @@
                 </label>
 
                 <label class="field">
-                  <span class="field__label">Health check path</span>
-                  <input class="input mono" [ngModel]="draft().healthcheckPath" (ngModelChange)="patch('healthcheckPath', $event)" />
+                  <span class="field__label">Actuator health path (ALB target group)</span>
+                  <input class="input mono" [ngModel]="draft().healthcheckPath" (ngModelChange)="patch('healthcheckPath', $event)"
+                         placeholder="/actuator/health" />
+                  <div class="row row--wrap" style="gap:5px;margin-top:3px">
+                    @for (preset of healthPathPresets; track preset.path) {
+                      <button class="preset" [class.preset--active]="draft().healthcheckPath === preset.path"
+                              (click)="applyHealthPath(preset.path)">{{ preset.label }}</button>
+                    }
+                  </div>
                 </label>
 
                 <label class="field span-2">
@@ -346,6 +353,64 @@
                 </div>
               </article>
             }
+
+            <article class="card">
+              <div class="card__head">
+                <div class="stack" style="gap:2px">
+                  <span class="card__title">Actuator health check</span>
+                  <span class="muted" style="font-size:11px">
+                    ALB target-group probe · <span class="mono">{{ draft().healthcheckPath }}</span>
+                  </span>
+                </div>
+                <button class="btn btn--sm" [disabled]="healthBusy()" (click)="runHealth()">
+                  <app-icon name="refresh" [size]="12" /> {{ healthBusy() ? 'Probing…' : 'Run now' }}
+                </button>
+              </div>
+              <div class="card__body">
+                @if (health(); as h) {
+                  <div class="health" [class.health--down]="!h.albHealthy">
+                    <div class="row" style="gap:8px">
+                      <span class="health__status" [class.health__status--down]="!h.albHealthy">{{ h.status }}</span>
+                      <app-status-pill [label]="h.albHealthy ? 'target healthy' : 'target unhealthy'"
+                                       [tone]="h.albHealthy ? 'ok' : 'danger'" />
+                    </div>
+                    <div class="health__meta">
+                      <span>HTTP {{ h.httpStatus || '—' }}</span>
+                      <span class="divider-v"></span>
+                      <span>{{ h.latencyMs }} ms</span>
+                      <span class="divider-v"></span>
+                      <span>{{ h.checkedAt | timeAgo }}</span>
+                    </div>
+                  </div>
+
+                  <dl class="kv" style="margin-top:12px">
+                    <div class="span-2"><dt>Probe URL</dt><dd class="mono" style="word-break:break-all">{{ h.url }}</dd></div>
+                    <div><dt>Success codes</dt>
+                      <dd class="mono">{{ h.albHealthCheck['alb.ingress.kubernetes.io/success-codes'] }}</dd></div>
+                    <div><dt>Interval / timeout</dt>
+                      <dd class="mono">
+                        {{ h.albHealthCheck['alb.ingress.kubernetes.io/healthcheck-interval-seconds'] }}s /
+                        {{ h.albHealthCheck['alb.ingress.kubernetes.io/healthcheck-timeout-seconds'] }}s
+                      </dd></div>
+                    <div><dt>Healthy threshold</dt>
+                      <dd class="mono">{{ h.albHealthCheck['alb.ingress.kubernetes.io/healthy-threshold-count'] }}</dd></div>
+                    <div><dt>Unhealthy threshold</dt>
+                      <dd class="mono">{{ h.albHealthCheck['alb.ingress.kubernetes.io/unhealthy-threshold-count'] }}</dd></div>
+                  </dl>
+
+                  <pre class="code-block health__detail">{{ h.detail }}</pre>
+                } @else {
+                  <div class="empty">
+                    <app-icon name="shield" [size]="18" />
+                    <span class="empty__title">Health check not run yet</span>
+                    <span class="empty__hint">
+                      The portal probes <span class="mono">{{ draft().healthcheckPath }}</span> inside the cluster and
+                      tells you whether the ALB would keep this target in service.
+                    </span>
+                  </div>
+                }
+              </div>
+            </article>
 
             <article class="card">
               <div class="card__head">
