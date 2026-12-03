@@ -12,11 +12,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class EnvironmentCatalogTest {
 
     @Test
-    void exposesFourMockAndFourPromotionEnvironments() {
+    void exposesFourSandboxAndFourPromotionEnvironments() {
         assertThat(EnvironmentName.values()).hasSize(8);
-        assertThat(EnvironmentName.fromSlug("dev").isMockEnvironment()).isTrue();
-        assertThat(EnvironmentName.fromSlug("dev-3").isMockEnvironment()).isTrue();
-        assertThat(EnvironmentName.fromSlug("uat").isMockEnvironment()).isFalse();
+        assertThat(EnvironmentName.fromSlug("dev").isSandboxEnvironment()).isTrue();
+        assertThat(EnvironmentName.fromSlug("dev-3").isSandboxEnvironment()).isTrue();
+        assertThat(EnvironmentName.fromSlug("uat").isSandboxEnvironment()).isFalse();
         assertThat(EnvironmentName.fromSlug("prod").getEksCluster()).isEqualTo("eks-prod-cluster");
         assertThatThrownBy(() -> EnvironmentName.fromSlug("qa")).isInstanceOf(IllegalArgumentException.class);
     }

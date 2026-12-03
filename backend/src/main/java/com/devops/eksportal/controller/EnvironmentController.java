@@ -24,10 +24,10 @@ public class EnvironmentController {
                 .map(env -> new EnvironmentDto(
                         env.getSlug(),
                         env.getSlug().toUpperCase(),
-                        env.isMockEnvironment(),
+                        env.isSandboxEnvironment(),
                         env.getEksCluster(),
                         env.getDefaultNamespace(),
-                        env.isMockEnvironment() ? "mock" : "promotion"
+                        env.isSandboxEnvironment() ? "sandbox" : "promotion"
                 ))
                 .toList();
     }

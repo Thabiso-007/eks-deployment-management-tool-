@@ -92,25 +92,6 @@ public class HelmValuesGitOpsService {
         );
     }
 
-    public HelmValuesInspectDto inspectDemo(RegisteredRepository repo, String path, String yaml, String tag) {
-        Map<String, Object> root = parse(yaml);
-        Map<String, Object> image = asMap(root.get("image"));
-        Map<String, Object> ingress = asMap(root.get("ingress"));
-        return new HelmValuesInspectDto(
-                repo.getServiceName(),
-                repo.getArchitectureType().name(),
-                path.contains("values-") ? path.substring(path.indexOf("values-") + 7).replace(".yaml", "") : "dev",
-                path,
-                repo.getDefaultBranch(),
-                yaml,
-                stringOrNull(image.get("repository")),
-                tag != null ? tag : stringOrNull(image.get("tag")),
-                Boolean.TRUE.equals(ingress.get("enabled")),
-                firstHost(ingress),
-                stringOrNull(ingress.get("certificateArn"))
-        );
-    }
-
     /**
      * Rewrites image.tag in values-{env}.yaml and commits it. ArgoCD then reconciles the EKS cluster.
      */
@@ -214,6 +195,28 @@ public class HelmValuesGitOpsService {
         return buildIngressState(repo, environment, path, annotations, request.host(), pathValue,
                 scheme, targetType, sslPolicy, request.certificateArn(),
                 request.groupName(), healthcheckPath, updated, commitShas);
+    }
+
+    /**
+     * Turns the ingress off in the environment values file (and commits it), so ArgoCD removes the
+     * ALB rule. Nothing is deleted from the cluster by the portal itself.
+     */
+    public String disableIngress(RegisteredRepository repo, EnvironmentName environment) {
+        String path = resolveValuesPath(repo.getHelmValuesPathPattern(), environment);
+        String current = readValues(repo, path);
+        Map<String, Object> root = parse(current);
+        Map<String, Object> ingress = asMap(root.get("ingress"));
+        ingress.put("enabled", false);
+        root.put("ingress", ingress);
+
+        String commit = githubClient.writeFile(
+                owner(repo), repositoryName(repo), path, repo.getDefaultBranch(), dump(root),
+                "chore(ingress): disable ALB ingress for " + repo.getServiceName() + " on " + environment.getSlug()
+        ).commitSha();
+
+        log.info("ALB ingress disabled service={} env={} path={} commit={}",
+                repo.getServiceName(), environment.getSlug(), path, commit);
+        return commit;
     }
 
     public String injectCertificateArn(RegisteredRepository repo, EnvironmentName environment, String certificateArn) {

@@ -11,13 +11,13 @@ public enum EnvironmentName {
     PROD("prod", false, "eks-prod-cluster", "prod-ns");
 
     private final String slug;
-    private final boolean mockEnvironment;
+    private final boolean sandboxEnvironment;
     private final String eksCluster;
     private final String defaultNamespace;
 
-    EnvironmentName(String slug, boolean mockEnvironment, String eksCluster, String defaultNamespace) {
+    EnvironmentName(String slug, boolean sandboxEnvironment, String eksCluster, String defaultNamespace) {
         this.slug = slug;
-        this.mockEnvironment = mockEnvironment;
+        this.sandboxEnvironment = sandboxEnvironment;
         this.eksCluster = eksCluster;
         this.defaultNamespace = defaultNamespace;
     }
@@ -26,8 +26,9 @@ public enum EnvironmentName {
         return slug;
     }
 
-    public boolean isMockEnvironment() {
-        return mockEnvironment;
+    /** True for the four dev sandbox environments on {@code eks-dev-sandbox}. */
+    public boolean isSandboxEnvironment() {
+        return sandboxEnvironment;
     }
 
     public String getEksCluster() {

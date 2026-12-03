@@ -8,13 +8,11 @@ import com.devops.eksportal.model.ServiceArchitectureType;
 import com.devops.eksportal.repository.RegisteredRepositoryDao;
 import com.devops.eksportal.service.AuditLog;
 import com.devops.eksportal.service.HelmValuesGitOpsService;
-import com.devops.eksportal.service.PortalDemoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -35,19 +33,13 @@ public class RepositoryController {
 
     private final RegisteredRepositoryDao repositoryDao;
     private final HelmValuesGitOpsService gitOps;
-    private final PortalDemoService demo;
     private final AuditLog audit;
-
-    @Value("${devops.aws.mock-mode:true}")
-    private boolean mockMode;
 
     public RepositoryController(RegisteredRepositoryDao repositoryDao,
                                 HelmValuesGitOpsService gitOps,
-                                PortalDemoService demo,
                                 AuditLog audit) {
         this.repositoryDao = repositoryDao;
         this.gitOps = gitOps;
-        this.demo = demo;
         this.audit = audit;
     }
 
@@ -64,9 +56,9 @@ public class RepositoryController {
     @GetMapping("/{serviceName}/helm-values")
     public HelmValuesInspectDto helmValues(@PathVariable String serviceName,
                                            @RequestParam String environment) {
-        RegisteredRepository repo = gitOps.requireService(serviceName);
+        gitOps.requireService(serviceName);
         EnvironmentName env = EnvironmentName.fromSlug(environment);
-        return mockMode ? demo.helmValues(repo, env) : gitOps.inspect(serviceName, env);
+        return gitOps.inspect(serviceName, env);
     }
 
     @Operation(summary = "Register a repository",

@@ -41,11 +41,17 @@ spring:
 devops:
   aws:
     region: ${AWS_REGION:af-south-1}
-    # true = sandbox data, no AWS/EKS/GitHub credentials required.
-    # Set DEVOPS_MOCK_MODE=false for live ACM / EKS / GHCR / ArgoCD integrations.
-    mock-mode: ${DEVOPS_MOCK_MODE:true}
   eks:
+    # true  = pod service account (IRSA) — what the Helm chart sets in the cluster.
+    # false = local development; Kubernetes access comes from the kubeconfig below.
     in-cluster: ${EKS_IN_CLUSTER:false}
+    # Local development: path to the kubeconfig written by `aws eks update-kubeconfig`.
+    # `~` is expanded. Leave empty in the cluster — the service account is used instead.
+    kubeconfig-path: ${EKS_KUBECONFIG_PATH:}
+    # Optional: pin every environment to one context. Empty = match each environment's
+    # cluster name against the kubeconfig contexts (exact name, `alias/<cluster>` or
+    # `arn:aws:eks:...:cluster/<cluster>`), falling back to the current context.
+    kubeconfig-context: ${EKS_KUBECONFIG_CONTEXT:}
     default-cluster: ${EKS_CLUSTER_NAME:eks-enterprise-cluster}
   github:
     api-base-url: https://api.github.com
@@ -60,17 +66,6 @@ devops:
     connect-timeout-ms: ${HEALTH_CONNECT_TIMEOUT_MS:3000}
     request-timeout-ms: ${HEALTH_REQUEST_TIMEOUT_MS:4000}
     expected-success-codes: 200-399
-  environments:
-    mock:
-      - dev
-      - dev-1
-      - dev-2
-      - dev-3
-    promotion:
-      - sit
-      - uat
-      - hotfix
-      - prod
 
 management:
   endpoints:

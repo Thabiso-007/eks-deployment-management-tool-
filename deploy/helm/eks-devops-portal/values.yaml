@@ -15,8 +15,12 @@ backend:
     requests: { cpu: 200m, memory: 512Mi }
     limits: { cpu: 1000m, memory: 1Gi }
   env:
-    DEVOPS_MOCK_MODE: "false"
     AWS_REGION: af-south-1
+    # In the cluster the pod service account (IRSA) talks to Kubernetes.
+    # Locally, leave this "false" and set EKS_KUBECONFIG_PATH to a kubeconfig file.
+    EKS_IN_CLUSTER: "true"
+    EKS_KUBECONFIG_PATH: ""
+    EKS_KUBECONFIG_CONTEXT: ""
     EKS_CLUSTER_NAME: eks-enterprise-cluster
     # PostgreSQL (Amazon RDS / Aurora) — Flyway migrates the schema on startup.
     SPRING_DATASOURCE_URL: jdbc:postgresql://portal-db.cluster-xxxx.af-south-1.rds.amazonaws.com:5432/eksportal

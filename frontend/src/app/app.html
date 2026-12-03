@@ -56,12 +56,14 @@
         <span class="mono">{{ store.current().namespace }}</span>
       </div>
       <div class="row" style="gap:6px;margin-top:9px;flex-wrap:wrap">
-        @if (config()?.mockMode) {
-          <span class="chip chip--solid" style="height:19px">sandbox data</span>
-        } @else {
-          <span class="chip chip--ok" style="height:19px"><span class="dot"></span>live aws</span>
+        @if (config()?.clusterAccess; as access) {
+          @if (access.mode === 'in-cluster') {
+            <span class="chip chip--ok" style="height:19px"><span class="dot"></span>in-cluster</span>
+            <span class="chip chip--outline" style="height:19px">IRSA</span>
+          } @else {
+            <span class="chip chip--solid" style="height:19px" [title]="access.kubeconfigPath || 'default kubeconfig'">kubeconfig</span>
+          }
         }
-        <span class="chip chip--outline" style="height:19px">IRSA</span>
       </div>
     </div>
 
@@ -85,9 +87,9 @@
       </button>
 
       <div class="env-switch" role="group" aria-label="Environment selector">
-        @for (env of store.mockEnvironments(); track env.slug) {
+        @for (env of store.sandboxEnvironments(); track env.slug) {
           <button
-            class="env-pill env-pill--mock"
+            class="env-pill env-pill--sandbox"
             [class.env-pill--active]="store.selected() === env.slug"
             (click)="selectEnvironment(env.slug)"
             [title]="env.eksCluster + ' · ' + env.namespace"

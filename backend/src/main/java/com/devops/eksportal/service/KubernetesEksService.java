@@ -1,5 +1,6 @@
 package com.devops.eksportal.service;
 
+import com.devops.eksportal.config.KubernetesClientProvider;
 import com.devops.eksportal.dto.PortalDtos.AlbIngressStateDto;
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerStatus;
@@ -19,17 +20,20 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Reads live EKS state through the Kubernetes API (Fabric8 client, using IRSA
- * credentials from the pod service account), which is what makes the portal show
- * the actual image running in each environment rather than just Helm intent.
+ * Reads live EKS state through the Kubernetes API, which is what makes the portal show the actual
+ * image running in each environment rather than just Helm intent.
+ *
+ * <p>In the cluster the Fabric8 client uses the pod service account (IRSA). Locally the
+ * {@link KubernetesClientProvider} resolves the cluster from the configured kubeconfig, so the same
+ * code runs on a laptop against real EKS clusters.</p>
  */
 @Service
 public class KubernetesEksService {
 
-    private final KubernetesClient kubernetesClient;
+    private final KubernetesClientProvider clients;
 
-    public KubernetesEksService(KubernetesClient kubernetesClient) {
-        this.kubernetesClient = kubernetesClient;
+    public KubernetesEksService(KubernetesClientProvider clients) {
+        this.clients = clients;
     }
 
     public record LiveWorkload(
@@ -45,6 +49,7 @@ public class KubernetesEksService {
 
     public LiveWorkload describeWorkload(String cluster, String namespace, String serviceName) {
         try {
+            KubernetesClient kubernetesClient = clients.forCluster(cluster);
             Deployment deployment = kubernetesClient.apps().deployments()
                     .inNamespace(namespace)
                     .withName(serviceName)
@@ -107,6 +112,7 @@ public class KubernetesEksService {
     public List<AlbIngressStateDto> listAlbIngresses(String cluster, String namespace, String environmentSlug) {
         List<AlbIngressStateDto> result = new ArrayList<>();
         try {
+            KubernetesClient kubernetesClient = clients.forCluster(cluster);
             for (Ingress ingress : kubernetesClient.network().v1().ingresses()
                     .inNamespace(namespace).list().getItems()) {
                 result.add(mapIngress(ingress, cluster, namespace, environmentSlug));
@@ -182,7 +188,7 @@ public class KubernetesEksService {
     public List<String> listIngressHosts(String namespace) {
         List<String> hosts = new ArrayList<>();
         try {
-            kubernetesClient.network().v1().ingresses().inNamespace(namespace).list().getItems()
+            clients.defaultClient().network().v1().ingresses().inNamespace(namespace).list().getItems()
                     .forEach(ingress -> {
                         if (ingress.getSpec() != null && ingress.getSpec().getRules() != null) {
                             ingress.getSpec().getRules().forEach(rule -> {
@@ -193,7 +199,7 @@ public class KubernetesEksService {
                         }
                     });
         } catch (Exception ignored) {
-            // Cluster unreachable: the mock environment or an RBAC issue should not break the portal.
+            // Cluster unreachable (no kubeconfig locally, or an RBAC gap) should not break the portal.
         }
         return hosts;
     }

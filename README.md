@@ -25,7 +25,7 @@ single source of truth.
 | **ACM certificates** | Ingress & TLS, Service detail | Requests DNS-validated certificates, shows the CNAME validation records, injects the ARN into the ingress values |
 | **Register repositories** | Repositories | Microservices, Angular frontends **and monoliths** — configurable GitHub URL + `values-{env}.yaml` path pattern |
 | **Actuator health per ingress** | Ingress & TLS, Service detail | Probes `/actuator/health` (liveness/readiness presets) in-cluster and writes the same path + thresholds into the ALB target-group annotations |
-| **Environments** | Top bar / Environments | `dev`, `dev-1`, `dev-2`, `dev-3` (mock) · `sit`, `uat`, `hotfix`, `prod` (promotion) |
+| **Environments** | Top bar / Environments | `dev`, `dev-1`, `dev-2`, `dev-3` (sandbox) · `sit`, `uat`, `hotfix`, `prod` (promotion) |
 | **Delivery board** | Delivery | GitHub Actions workflow runs + ArgoCD sync/health per application |
 | **API reference** | Sidebar → API reference | Generated OpenAPI 3 spec and interactive Swagger UI (springdoc) |
 
@@ -33,10 +33,10 @@ single source of truth.
 
 | Environment | Kind | EKS cluster | Namespace | Values file |
 |---|---|---|---|---|
-| dev | mock | `eks-dev-sandbox` | `dev-ns` | `values-dev.yaml` |
-| dev-1 | mock | `eks-dev-sandbox` | `dev-1-ns` | `values-dev-1.yaml` |
-| dev-2 | mock | `eks-dev-sandbox` | `dev-2-ns` | `values-dev-2.yaml` |
-| dev-3 | mock | `eks-dev-sandbox` | `dev-3-ns` | `values-dev-3.yaml` |
+| dev | sandbox | `eks-dev-sandbox` | `dev-ns` | `values-dev.yaml` |
+| dev-1 | sandbox | `eks-dev-sandbox` | `dev-1-ns` | `values-dev-1.yaml` |
+| dev-2 | sandbox | `eks-dev-sandbox` | `dev-2-ns` | `values-dev-2.yaml` |
+| dev-3 | sandbox | `eks-dev-sandbox` | `dev-3-ns` | `values-dev-3.yaml` |
 | sit | promotion | `eks-nonprod-cluster` | `sit-ns` | `values-sit.yaml` |
 | uat | promotion | `eks-nonprod-cluster` | `uat-ns` | `values-uat.yaml` |
 | hotfix | promotion | `eks-preprod-cluster` | `hotfix-ns` | `values-hotfix.yaml` |
@@ -74,53 +74,90 @@ deployer. That keeps every ingress, certificate and rollback auditable in Git hi
 
 ---
 
-## 3. Quick start (no AWS needed)
+## 3. Running it
 
-The repo ships with a sandbox (`DEVOPS_MOCK_MODE=true`, default) that serves deterministic data for all eight
-environments: images, ingresses, certificates, pipelines. Registration/rollback mutations are held in memory.
+The backend has **no demo/simulation mode**: every screen reads the real cluster through the
+Kubernetes API, ACM through the AWS SDK, and images/values through GitHub. Docker is only used to
+build the images that are deployed to EKS — local development runs natively.
 
-### Option A — frontend + lightweight mock API (fastest, zero Java install)
-
-```bash
-# terminal 1 — mock backend that mirrors the Spring API contract
-node mock-api/server.js            # http://localhost:8090
-
-# terminal 2 — Angular dev server (proxies /api → 8090)
-cd frontend
-npm install
-npm start                          # http://localhost:4200
-```
-
-### Option B — full stack (PostgreSQL, no Docker)
-
-Docker is **not** used for local development; images are only built by CI when deploying. Run everything
-natively:
+### Option A — full stack against a real EKS cluster (no Docker)
 
 ```bash
-# 1. PostgreSQL (local install or a dev RDS instance)
+# 1. Credentials for the clusters you want to inspect (adds one context per cluster)
+aws eks update-kubeconfig --name eks-dev-sandbox      --region af-south-1 --alias dev-sandbox
+aws eks update-kubeconfig --name eks-nonprod-cluster  --region af-south-1 --alias nonprod
+aws eks update-kubeconfig --name eks-preprod-cluster  --region af-south-1 --alias preprod
+aws eks update-kubeconfig --name eks-prod-cluster     --region af-south-1 --alias prod
+
+# 2. PostgreSQL (local install or a dev RDS instance)
 createdb eksportal
 psql -c "CREATE USER eksportal WITH PASSWORD 'eksportal';"
 psql -c "GRANT ALL PRIVILEGES ON DATABASE eksportal TO eksportal;"
 
-# 2. Backend (JDK 21 + Maven) — Flyway creates the schema on first start
+# 3. Backend (JDK 21 + Maven) — Flyway creates the schema on first start
 cd backend
 export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/eksportal
 export SPRING_DATASOURCE_USERNAME=eksportal
 export SPRING_DATASOURCE_PASSWORD=eksportal
-mvn spring-boot:run                # http://localhost:8080
+export EKS_KUBECONFIG_PATH=~/.kube/config     # ← local Kubernetes access
+export GITHUB_TOKEN=ghp_xxx                   # read:packages, repo (contents:write)
+mvn spring-boot:run                           # http://localhost:8080
 
-# 3. Frontend — change proxy.conf.json target to http://127.0.0.1:8080
+# 4. Frontend (proxies /api to 8080 when the proxy target is switched)
 cd frontend
-npm start
+npm install
+npm start                                     # http://localhost:4200
 ```
 
-> The mock server exists only so the UI can be explored without Java/AWS/PostgreSQL. Point
-> `frontend/proxy.conf.json` at `http://127.0.0.1:8080` when the Spring backend is running.
+### Option B — Angular only, against the preview harness
 
-### Going live
+`mock-api/server.js` is a zero-dependency static harness that mirrors the REST contract so the UI
+can be opened in a browser without Java, AWS or PostgreSQL. It is **not** an application mode and is
+never used by the Spring Boot backend.
 
 ```bash
-export DEVOPS_MOCK_MODE=false
+node mock-api/server.js    # terminal 1 — http://localhost:8090
+cd frontend && npm start   # terminal 2 — http://localhost:4200 (proxy.conf.json → 8090)
+```
+
+### Kubernetes access: kubeconfig vs in-cluster
+
+| Setting | Local development | Deployed in EKS |
+|---|---|---|
+| `EKS_IN_CLUSTER` | `false` | `true` (Helm chart sets it) |
+| `EKS_KUBECONFIG_PATH` | `~/.kube/config` (or any file) | empty — the pod service account (IRSA) is used |
+| `EKS_KUBECONFIG_CONTEXT` | optional pin to one context | empty |
+
+A kubeconfig written by `aws eks update-kubeconfig` authenticates through an `exec` credential
+plugin (`aws eks get-token`), so the **AWS CLI must be installed** on the machine running the
+backend. `~` in `EKS_KUBECONFIG_PATH` is expanded, and a path without a kubeconfig falls back to the
+normal `KUBECONFIG` / `~/.kube/config` lookup (and finally to the service account).
+
+With a kubeconfig in use the portal resolves **one context per environment**: an exact context name,
+an alias such as `dev-sandbox/eks-dev-sandbox`, or the stock
+`arn:aws:eks:af-south-1:123456789012:cluster/eks-dev-sandbox` name all match the environment's
+cluster. Environments with no matching context fall back to the kubeconfig's current context, and
+`EKS_KUBECONFIG_CONTEXT` pins all of them to a single context. The resolved mode is visible in
+`GET /api/portal/config` and as the chip in the sidebar (`kubeconfig` vs `in-cluster`).
+
+```bash
+# verify what the portal resolved
+curl -s localhost:8080/api/portal/config | jq .clusterAccess
+{
+  "mode": "kubeconfig",
+  "kubeconfigPath": "/home/dev/.kube/config",
+  "pinnedContext": "",
+  "contexts": ["dev-sandbox/eks-dev-sandbox", "nonprod/eks-nonprod-cluster", "prod/eks-prod-cluster"]
+}
+```
+
+The Actuator health probe targets `service.namespace.svc.cluster.local`, which only resolves inside
+the cluster — locally use the live image/ingress views and the values diff, or
+`kubectl port-forward -n dev-ns svc/payments-api 8080:8080` and probe `localhost:8080/actuator/health`.
+
+### Production-only environment variables
+
+```bash
 export AWS_REGION=af-south-1
 export GITHUB_TOKEN=ghp_xxx              # read:packages, repo (contents:write for values commits)
 export GITHUB_ORG=enterprise-org
@@ -135,7 +172,7 @@ export SPRING_DATASOURCE_URL=jdbc:postgresql://...
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/portal/config` | Mock/live mode, region, cluster |
+| GET | `/api/portal/config` | Region, cluster and Kubernetes access mode (kubeconfig/in-cluster) |
 | GET | `/api/environments` | Environment catalogue |
 | GET | `/api/services?environment=dev` | Service dashboards (running image, 5-image history, Argo state) |
 | GET | `/api/services/{service}?environment=dev` | Single service dashboard |
@@ -146,9 +183,9 @@ export SPRING_DATASOURCE_URL=jdbc:postgresql://...
 | POST | `/api/repositories` | Register repo + Helm values path pattern |
 | DELETE | `/api/repositories/{id}` | Remove repo |
 | GET | `/api/repositories/{service}/helm-values?environment=dev` | Resolved path + raw YAML |
-| GET | `/api/ingress?environment=dev` | ALB ingresses (K8s API in live mode) |
+| GET | `/api/ingress?environment=dev` | ALB ingresses read from the Kubernetes API |
 | PUT | `/api/ingress/{service}` | Write ALB annotations/hosts/TLS into values |
-| DELETE | `/api/ingress/{service}?environment=dev` | Remove ingress |
+| DELETE | `/api/ingress/{service}?environment=dev` | Set `ingress.enabled=false` in values |
 | GET | `/api/certificates?environment=dev` | ACM certificates + DNS validation records |
 | POST | `/api/certificates` | Request DNS-validated certificate |
 | GET | `/api/pipelines?environment=dev` | GitHub Actions runs + ArgoCD status |
@@ -187,7 +224,7 @@ sidebar link works in deployed environments. Export the spec for clients or SDK 
 curl -s http://localhost:8080/v3/api-docs | jq . > docs/openapi.json
 ```
 
-> In the sandbox preview (mock API) `/swagger-ui/index.html` renders a static reference of the same routes, and
+> In the Angular preview harness (`mock-api/server.js`) `/swagger-ui/index.html` renders a static reference of the same routes, and
 > `/v3/api-docs` returns a minimal matching spec, so the docs link never 404s.
 
 ### Configuration reference
@@ -198,7 +235,9 @@ curl -s http://localhost:8080/v3/api-docs | jq . > docs/openapi.json
 | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | `eksportal` | DB credentials (use a secret in EKS) |
 | `FLYWAY_ENABLED` | `true` | Run schema migrations on start |
 | `DB_POOL_SIZE` | `10` | Hikari maximum pool size |
-| `DEVOPS_MOCK_MODE` | `true` | Sandbox data vs live AWS/GitHub/EKS |
+| `EKS_IN_CLUSTER` | `false` | `true` in the cluster (IRSA service account) |
+| `EKS_KUBECONFIG_PATH` | — | Local development: kubeconfig file (`~` expanded) |
+| `EKS_KUBECONFIG_CONTEXT` | — | Optional: pin all environments to one kubeconfig context |
 | `ACTUATOR_HEALTH_PATH` | `/actuator/health` | Default ALB health check path |
 | `HEALTH_CONNECT_TIMEOUT_MS` / `HEALTH_REQUEST_TIMEOUT_MS` | `3000` / `4000` | Actuator probe timeouts |
 | `LOG_LEVEL_APP` | `INFO` | Application log level |
@@ -400,10 +439,11 @@ images to GHCR, bumps images and triggers the ArgoCD sync.
 ```
 backend/                     Spring Boot 3 / Java 21 API
   src/main/java/com/devops/eksportal/
-    config/                  AWS + Kubernetes + REST clients, CORS, request logging filter, OpenAPI
+    config/                  AWS + Kubernetes clients (kubeconfig / in-cluster), REST clients, CORS,
+                             request logging filter, OpenAPI
     controller/              REST endpoints (services, ingress, certificates, repos, pipelines)
     service/                 ACM, EKS/K8s, GHCR, GitHub, ArgoCD, Helm values GitOps, rollback,
-                             actuator health probes, audit log, demo data
+                             actuator health probes, audit log
     model/ repository/ dto/  JPA entities, repositories, DTO records
   src/main/resources/application.yml
   src/main/resources/db/migration/      Flyway schema (PostgreSQL)
@@ -412,7 +452,7 @@ frontend/                    Angular 21 SPA (signals, standalone, zoneless)
   src/app/shared/            icon set, status pills, image timeline, rollback dialog
   src/app/pages/             overview, services, service detail, networking, repositories, delivery, environments
   src/styles.scss            design tokens (red & white)
-mock-api/server.js           zero-dependency mock of the REST contract (sandbox demo)
+mock-api/server.js           zero-dependency preview harness for the UI (not used by the backend)
 deploy/helm/...              chart for the portal (IRSA, RBAC, ALB ingress, HPA, PDB)
 deploy/argocd/               ArgoCD Application
 .github/workflows/portal-ci.yml
@@ -423,7 +463,7 @@ deploy/argocd/               ArgoCD Application
 ## 11. Design notes
 
 - **Red & white brand:** `--red-600 #d0021b` for primary actions and environment emphasis, white surfaces, ink
-  greys for data density. Mock environments use red dots/pills, promotion environments solid dark pills.
+  greys for data density. Sandbox environments use red dots/pills, promotion environments solid dark pills.
 - **Density matters for DevOps:** tabular numerals, monospaced tags/ARNs/paths, 12–13 px body text, compact rows.
 - **Explicit empty states:** a missing image is never hidden — it renders as a dashed empty timeline slot plus a
   “no image deployed” callout.
@@ -443,5 +483,5 @@ deploy/argocd/               ArgoCD Application
 ## 12. Notes for local preview
 
 `frontend/angular.json` sets `allowedHosts: true` for the dev server so the hosted preview domain can load the app,
-and `proxy.conf.json` forwards `/api` to the mock server on port 8090. Both are development-only settings — remove
+and `proxy.conf.json` forwards `/api` to the preview harness on port 8090. Both are development-only settings — remove
 `allowedHosts` before exposing `ng serve` anywhere shared.
