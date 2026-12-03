@@ -1,0 +1,144 @@
+<section class="page">
+  <header class="page-head">
+    <div class="page-head__text">
+      <span class="eyebrow">Image registry · GHCR → EKS</span>
+      <h1 class="page-title">Service explorer · {{ store.current().label }}</h1>
+      <p class="page-sub">
+        Every registered microservice, Angular frontend and monolith. The latest running image comes from the live EKS
+        deployment; the five build slots come from the GHCR package history.
+      </p>
+    </div>
+    <div class="row">
+      <button class="btn" (click)="store.refresh()"><app-icon name="refresh" [size]="14" /> Refresh</button>
+      <a class="btn btn--primary" routerLink="/repositories"><app-icon name="plus" [size]="14" /> Register repo</a>
+    </div>
+  </header>
+
+  <div class="card">
+    <div class="toolbar">
+      <label class="search">
+        <app-icon name="search" [size]="14" />
+        <input class="search__input" type="search" placeholder="Search services, repos, hosts…"
+               [value]="search()" (input)="setSearch($any($event.target).value)" />
+      </label>
+
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        @for (type of ['ALL', 'MICROSERVICE', 'FRONTEND', 'MONOLITH']; track type) {
+          <button class="seg" [class.seg--active]="typeFilter() === type" (click)="typeFilter.set($any(type))">
+            {{ type === 'ALL' ? 'All types' : typeLabel($any(type)) }}
+          </button>
+        }
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <button class="seg" [class.seg--active]="statusFilter() === 'ALL'" (click)="statusFilter.set('ALL')">All</button>
+        <button class="seg" [class.seg--active]="statusFilter() === 'RUNNING'" (click)="statusFilter.set('RUNNING')">Running</button>
+        <button class="seg" [class.seg--active]="statusFilter() === 'MISSING'" (click)="statusFilter.set('MISSING')">No image</button>
+        <button class="seg" [class.seg--active]="statusFilter() === 'DRIFT'" (click)="statusFilter.set('DRIFT')">Drift</button>
+      </div>
+    </div>
+
+    @if (loading()) {
+      <div class="card__body"><div class="skeleton" style="height: 220px"></div></div>
+    } @else if (filtered().length === 0) {
+      <div class="card__body">
+        <div class="empty">
+          <app-icon name="search" [size]="20" />
+          <span class="empty__title">No services match this filter</span>
+          <span class="empty__hint">Try clearing the search term or switching the environment.</span>
+        </div>
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>Running image</th>
+              <th>5-image history</th>
+              <th>Ingress host</th>
+              <th>Replicas</th>
+              <th>ArgoCD</th>
+              <th style="text-align:right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (service of filtered(); track service.serviceName) {
+              <tr>
+                <td>
+                  <div class="stack" style="gap:3px">
+                    <a class="table__name" [routerLink]="['/services', service.serviceName]">{{ service.serviceName }}</a>
+                    <div class="row" style="gap:5px">
+                      <span class="chip chip--outline" [class.chip--dark]="service.architectureType === 'MONOLITH'">
+                        {{ typeLabel(service.architectureType) }}
+                      </span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  @if (service.latestRunningImage; as image) {
+                    <div class="stack" style="gap:2px">
+                      <span class="mono strong">{{ image.tag }}</span>
+                      <span class="muted" style="font-size:11px">
+                        {{ (image.gitCommitSha || '').slice(0, 7) }} · {{ image.pushedAt | timeAgo }}
+                      </span>
+                    </div>
+                  } @else {
+                    <span class="missing"><app-icon name="alert" [size]="12" /> no image deployed</span>
+                  }
+                </td>
+                <td>
+                  <div class="mini-slots">
+                    @for (slot of [0, 1, 2, 3, 4]; track slot) {
+                      <span class="mini-slot"
+                            [class.mini-slot--filled]="service.recentImages.length > slot"
+                            [class.mini-slot--running]="service.recentImages[slot]?.currentlyRunning"
+                            [title]="service.recentImages[slot]?.tag || 'empty slot'"></span>
+                    }
+                  </div>
+                </td>
+                <td>
+                  @if (ingressFor(service.serviceName); as ingress) {
+                    <div class="stack" style="gap:2px">
+                      <span class="mono" style="font-size:11.5px">{{ ingress.host }}</span>
+                      <span class="muted" style="font-size:10.5px">{{ ingress.scheme }}</span>
+                    </div>
+                  } @else {
+                    <span class="muted" style="font-size:11.5px">not configured</span>
+                  }
+                </td>
+                <td>
+                  <span class="replicas">
+                    <span class="replicas__dot" [class.replicas__dot--down]="service.readyReplicas === 0"></span>
+                    {{ service.readyReplicas }}/{{ service.desiredReplicas }}
+                  </span>
+                </td>
+                <td>
+                  <div class="row" style="gap:5px">
+                    <app-status-pill [label]="service.argoSyncStatus" />
+                    <app-status-pill [label]="service.argoHealthStatus" />
+                  </div>
+                </td>
+                <td>
+                  <div class="row" style="justify-content:flex-end;gap:5px">
+                    <button class="btn btn--sm" [disabled]="service.recentImages.length < 2" (click)="openRollback(service)">
+                      <app-icon name="rollback" [size]="12" /> Rollback
+                    </button>
+                    <a class="btn btn--sm" [routerLink]="['/services', service.serviceName]">Manage</a>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</section>
+
+@if (rollbackFor(); as service) {
+  <app-rollback-dialog [service]="service" [environment]="store.selected()" (closed)="closeRollback()"
+                       (rolledBack)="afterRollback()" />
+}

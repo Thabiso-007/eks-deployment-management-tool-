@@ -1,0 +1,102 @@
+# Default values for the EKS DevOps Portal chart.
+# The portal itself follows the same contract it manages: image tag + ALB ingress + ACM ARN.
+
+global:
+  environment: dev # dev | dev-1 | dev-2 | dev-3 | sit | uat | hotfix | prod
+
+backend:
+  image:
+    repository: ghcr.io/enterprise-org/eks-devops-portal-backend
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  replicas: 2
+  port: 8080
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits: { cpu: 1000m, memory: 1Gi }
+  env:
+    DEVOPS_MOCK_MODE: "false"
+    AWS_REGION: af-south-1
+    EKS_CLUSTER_NAME: eks-enterprise-cluster
+    # PostgreSQL (Amazon RDS / Aurora) — Flyway migrates the schema on startup.
+    SPRING_DATASOURCE_URL: jdbc:postgresql://portal-db.cluster-xxxx.af-south-1.rds.amazonaws.com:5432/eksportal
+    FLYWAY_ENABLED: "true"
+    DB_POOL_SIZE: "10"
+    # Actuator health check used for every ALB target group this portal manages.
+    ACTUATOR_HEALTH_PATH: /actuator/health
+    HEALTH_CONNECT_TIMEOUT_MS: "3000"
+    HEALTH_REQUEST_TIMEOUT_MS: "4000"
+    LOG_LEVEL_APP: INFO
+    # OpenAPI spec + Swagger UI (springdoc). Disable or put behind SSO in production.
+    SPRINGDOC_ENABLED: "true"
+    GITHUB_ORG: enterprise-org
+    ARGOCD_SERVER_URL: https://argocd.internal.enterprise.io
+  existingSecret: eks-devops-portal-secrets # keys: GITHUB_TOKEN, ARGOCD_AUTH_TOKEN, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD
+
+frontend:
+  image:
+    repository: ghcr.io/enterprise-org/eks-devops-portal-frontend
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  replicas: 2
+  port: 8080
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+serviceAccount:
+  create: true
+  name: eks-devops-portal
+  # IRSA role with eks:Describe*, acm:*, route53:ChangeResourceRecordSets and read-only k8s RBAC
+  roleArn: arn:aws:iam::114997845236:role/eks-devops-portal-irsa
+
+rbac:
+  clusterRoleName: eks-devops-portal-readonly
+  # The portal only reads workloads/ingresses; it never applies manifests.
+  rules:
+    - apiGroups: [""]
+      resources: ["pods", "services", "namespaces"]
+      verbs: ["get", "list", "watch"]
+    - apiGroups: ["apps"]
+      resources: ["deployments", "statefulsets", "replicasets"]
+      verbs: ["get", "list", "watch"]
+    - apiGroups: ["networking.k8s.io"]
+      resources: ["ingresses"]
+      verbs: ["get", "list", "watch"]
+
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443},{"HTTP":80}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    alb.ingress.kubernetes.io/group.name: platform-tools
+    alb.ingress.kubernetes.io/healthcheck-path: /actuator/health
+    alb.ingress.kubernetes.io/success-codes: 200-399
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:af-south-1:114997845236:certificate/REPLACE_ME
+  hosts:
+    - host: deploy-control.dev.enterprise.io
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - hosts:
+        - deploy-control.dev.enterprise.io
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

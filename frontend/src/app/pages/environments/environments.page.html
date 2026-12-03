@@ -1,0 +1,182 @@
+<section class="page">
+  <header class="page-head">
+    <div class="page-head__text">
+      <span class="eyebrow">4 sandbox + 4 promotion environments</span>
+      <h1 class="page-title">Environments</h1>
+      <p class="page-sub">
+        Each environment maps to an EKS cluster, a namespace and its own Helm values file. Switch environment from the
+        top bar; every screen then reflects that environment's images, ingresses and certificates.
+      </p>
+    </div>
+    <div class="row">
+      <button class="btn" (click)="load()"><app-icon name="refresh" [size]="14" /> Refresh</button>
+    </div>
+  </header>
+
+  <div class="promotion">
+    <div class="promotion__label">
+      <span class="eyebrow">Promotion path</span>
+      <span class="muted" style="font-size:11.5px">Same values contract, promoted environment by environment</span>
+    </div>
+    <div class="promotion__path">
+      @for (env of store.promotionEnvironments(); track env.slug) {
+        <button class="promo-node" [class.promo-node--active]="store.selected() === env.slug" (click)="select(env)">
+          <span class="promo-node__label">{{ env.label }}</span>
+          <span class="promo-node__meta mono">{{ env.namespace }}</span>
+        </button>
+        @if (!$last) {
+          <app-icon name="chevron" [size]="12" class="muted" />
+        }
+      }
+    </div>
+  </div>
+
+  <div class="section-head">
+    <h2 class="section-title">Mock environments</h2>
+    <span class="chip chip--red">sandbox data · safe to break</span>
+  </div>
+
+  <div class="grid env-grid">
+    @for (env of store.mockEnvironments(); track env.slug) {
+      <article class="card env-card" [class.env-card--active]="store.selected() === env.slug">
+        <header class="env-card__head">
+          <div class="row" style="gap:8px">
+            <span class="env-card__tag">{{ env.label }}</span>
+            @if (store.selected() === env.slug) {
+              <span class="chip chip--solid">current</span>
+            }
+          </div>
+          <app-icon name="cloud" [size]="15" class="muted" />
+        </header>
+        <dl class="env-card__meta">
+          <div><dt>Cluster</dt><dd class="mono">{{ env.eksCluster }}</dd></div>
+          <div><dt>Namespace</dt><dd class="mono">{{ env.namespace }}</dd></div>
+        </dl>
+        <div class="env-card__stats">
+          <div class="stat">
+            <span class="stat__value">{{ statsFor(env.slug).running }}<span class="stat__slash">/{{ statsFor(env.slug).total }}</span></span>
+            <span class="stat__label">images running</span>
+          </div>
+          <div class="stat">
+            <span class="stat__value">{{ statsFor(env.slug).certificates }}</span>
+            <span class="stat__label">certificates</span>
+          </div>
+          <div class="stat">
+            <span class="stat__value" [class.stat__value--warn]="statsFor(env.slug).pending > 0">
+              {{ statsFor(env.slug).pending }}
+            </span>
+            <span class="stat__label">pending validation</span>
+          </div>
+        </div>
+        <footer class="env-card__foot">
+          <span class="muted" style="font-size:11px">values-{{ env.slug }}.yaml</span>
+          <button class="btn btn--sm" [disabled]="store.selected() === env.slug" (click)="select(env)">
+            {{ store.selected() === env.slug ? 'Selected' : 'Switch' }}
+          </button>
+        </footer>
+      </article>
+    }
+  </div>
+
+  <div class="section-head">
+    <h2 class="section-title">Promotion environments</h2>
+    <span class="chip chip--outline">guarded · ArgoCD sync policy applies</span>
+  </div>
+
+  <div class="grid env-grid">
+    @for (env of store.promotionEnvironments(); track env.slug) {
+      <article class="card env-card" [class.env-card--active]="store.selected() === env.slug"
+               [class.env-card--prod]="env.slug === 'prod'">
+        <header class="env-card__head">
+          <div class="row" style="gap:8px">
+            <span class="env-card__tag env-card__tag--solid">{{ env.label }}</span>
+            @if (store.selected() === env.slug) {
+              <span class="chip chip--red">current</span>
+            }
+            @if (env.slug === 'prod') {
+              <span class="chip chip--danger"><app-icon name="lock" [size]="9" /> guarded</span>
+            }
+          </div>
+          <app-icon name="server" [size]="15" class="muted" />
+        </header>
+        <dl class="env-card__meta">
+          <div><dt>Cluster</dt><dd class="mono">{{ env.eksCluster }}</dd></div>
+          <div><dt>Namespace</dt><dd class="mono">{{ env.namespace }}</dd></div>
+        </dl>
+        <div class="env-card__stats">
+          <div class="stat">
+            <span class="stat__value">{{ statsFor(env.slug).running }}<span class="stat__slash">/{{ statsFor(env.slug).total }}</span></span>
+            <span class="stat__label">images running</span>
+          </div>
+          <div class="stat">
+            <span class="stat__value">{{ statsFor(env.slug).certificates }}</span>
+            <span class="stat__label">certificates</span>
+          </div>
+          <div class="stat">
+            <span class="stat__value" [class.stat__value--warn]="statsFor(env.slug).pending > 0">
+              {{ statsFor(env.slug).pending }}
+            </span>
+            <span class="stat__label">pending validation</span>
+          </div>
+        </div>
+        <footer class="env-card__foot">
+          <span class="muted" style="font-size:11px">values-{{ env.slug }}.yaml</span>
+          <button class="btn btn--sm" [disabled]="store.selected() === env.slug" (click)="select(env)">
+            {{ store.selected() === env.slug ? 'Selected' : 'Switch' }}
+          </button>
+        </footer>
+      </article>
+    }
+  </div>
+
+  <div class="section-head">
+    <h2 class="section-title">EKS control planes</h2>
+    <span class="chip chip--outline">AWS EKS API · af-south-1</span>
+  </div>
+
+  <article class="card">
+    @if (clusters().length === 0) {
+      <div class="card__body">
+        <div class="empty">
+          <app-icon name="cloud" [size]="20" />
+          <span class="empty__title">Cluster inventory unavailable</span>
+          <span class="empty__hint">The portal could not reach the AWS EKS API with its IRSA credentials.</span>
+        </div>
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Cluster</th><th>Kubernetes</th><th>Status</th><th>Endpoint</th><th>Environments</th></tr></thead>
+          <tbody>
+            @for (cluster of clusters(); track cluster.name) {
+              <tr>
+                <td class="mono strong">{{ cluster.name }}</td>
+                <td><span class="chip chip--outline">v{{ cluster.version }}</span></td>
+                <td><app-status-pill [label]="cluster.status" [tone]="cluster.status === 'ACTIVE' ? 'ok' : 'warn'" /></td>
+                <td class="mono muted" style="font-size:10.5px;word-break:break-all">{{ cluster.endpoint }}</td>
+                <td class="muted" style="font-size:11px">
+                  {{ envsForCluster(cluster.name) }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </article>
+
+  <article class="card config-note">
+    <div class="card__body row--wrap row" style="gap:16px">
+      <span class="config-note__icon"><app-icon name="terminal" [size]="15" /></span>
+      <div class="stack" style="gap:2px;flex:1;min-width:260px">
+        <strong style="font-size:12.5px">Environment catalogue is code, not configuration drift</strong>
+        <span class="muted" style="font-size:11.5px">
+          dev · dev-1 · dev-2 · dev-3 map to <span class="mono">eks-dev-sandbox</span>; sit/uat to
+          <span class="mono">eks-nonprod-cluster</span>; hotfix and prod each have dedicated clusters.
+          Add an environment in <span class="mono">EnvironmentName.java</span> and it appears here.
+        </span>
+      </div>
+      <span class="chip chip--outline">af-south-1</span>
+    </div>
+  </article>
+</section>

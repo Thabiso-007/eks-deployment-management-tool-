@@ -1,0 +1,67 @@
+package com.devops.eksportal.service;
+
+import org.springframework.stereotype.Service;
+import software.amazon.awssdk.services.route53.Route53Client;
+import software.amazon.awssdk.services.route53.model.*;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Creates the ACM DNS validation CNAME in Route 53 so certificate issuance is hands-free.
+ */
+@Service
+public class Route53DnsService {
+
+    private final Route53Client route53Client;
+
+    public Route53DnsService(Route53Client route53Client) {
+        this.route53Client = route53Client;
+    }
+
+    public String upsertValidationRecord(String recordName, String recordValue) {
+        List<HostedZone> zones = route53Client.listHostedZones().hostedZones();
+
+        String normalized = normalize(recordName);
+        Optional<HostedZone> match = zones.stream()
+                .filter(zone -> normalized.endsWith(normalize(zone.name())))
+                .max(Comparator.comparingInt(zone -> zone.name().length()));
+
+        if (match.isEmpty()) {
+            return "NO_HOSTED_ZONE";
+        }
+
+        HostedZone zone = match.get();
+        ChangeBatch batch = ChangeBatch.builder()
+                .comment("ACM DNS validation for " + recordName)
+                .changes(Change.builder()
+                        .action(ChangeAction.UPSERT)
+                        .resourceRecordSet(ResourceRecordSet.builder()
+                                .name(normalized)
+                                .type(RRType.CNAME)
+                                .ttl(300L)
+                                .resourceRecords(ResourceRecord.builder().value(normalize(recordValue)).build())
+                                .build())
+                        .build())
+                .build();
+
+        try {
+            route53Client.changeResourceRecordSets(ChangeResourceRecordSetsRequest.builder()
+                    .hostedZoneId(zone.id())
+                    .changeBatch(batch)
+                    .build());
+            return "CREATED_IN_" + zone.name();
+        } catch (Exception ex) {
+            return "FAILED: " + ex.getMessage();
+        }
+    }
+
+    private String normalize(String dnsName) {
+        if (dnsName == null) {
+            return "";
+        }
+        String trimmed = dnsName.trim();
+        return trimmed.endsWith(".") ? trimmed : trimmed + ".";
+    }
+}

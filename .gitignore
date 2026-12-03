@@ -1,0 +1,30 @@
+# Java / Maven
+backend/target/
+*.jar
+*.war
+.mvn/wrapper/maven-wrapper.jar
+
+# Node / Angular
+node_modules/
+frontend/dist/
+frontend/.angular/
+npm-debug.log*
+yarn-error.log*
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# OS / env
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+
+# Logs / temp
+*.log
+tmp/

@@ -1,0 +1,146 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: eks-devops-portal
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+  datasource:
+    # PostgreSQL everywhere: local Postgres for development, Amazon RDS / Aurora in EKS.
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/eksportal}
+    username: ${SPRING_DATASOURCE_USERNAME:eksportal}
+    password: ${SPRING_DATASOURCE_PASSWORD:eksportal}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: eks-portal-pool
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 1200000
+  jpa:
+    # Schema is owned by Flyway migrations (src/main/resources/db/migration).
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+          batch_size: 20
+        format_sql: false
+    open-in-view: false
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    baseline-on-migrate: true
+    baseline-version: "0"
+    validate-on-migrate: true
+    locations: classpath:db/migration
+
+devops:
+  aws:
+    region: ${AWS_REGION:af-south-1}
+    # true = sandbox data, no AWS/EKS/GitHub credentials required.
+    # Set DEVOPS_MOCK_MODE=false for live ACM / EKS / GHCR / ArgoCD integrations.
+    mock-mode: ${DEVOPS_MOCK_MODE:true}
+  eks:
+    in-cluster: ${EKS_IN_CLUSTER:false}
+    default-cluster: ${EKS_CLUSTER_NAME:eks-enterprise-cluster}
+  github:
+    api-base-url: https://api.github.com
+    token: ${GITHUB_TOKEN:}
+    default-org: ${GITHUB_ORG:enterprise-org}
+  argocd:
+    server-url: ${ARGOCD_SERVER_URL:https://argocd.internal.company.io}
+    token: ${ARGOCD_AUTH_TOKEN:}
+  health:
+    # Actuator health check that every generated ALB ingress uses.
+    default-path: ${ACTUATOR_HEALTH_PATH:/actuator/health}
+    connect-timeout-ms: ${HEALTH_CONNECT_TIMEOUT_MS:3000}
+    request-timeout-ms: ${HEALTH_REQUEST_TIMEOUT_MS:4000}
+    expected-success-codes: 200-399
+  environments:
+    mock:
+      - dev
+      - dev-1
+      - dev-2
+      - dev-3
+    promotion:
+      - sit
+      - uat
+      - hotfix
+      - prod
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,loggers,threaddump
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: ${SPRINGDOC_ENABLED:true}
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${SPRINGDOC_ENABLED:true}
+    operations-sorter: method
+    tags-sorter: alpha
+    display-request-duration: true
+    try-it-out-enabled: true
+    filter: true
+    persist-authorization: true
+  packages-to-scan: com.devops.eksportal.controller
+  paths-to-match: /api/**
+  show-actuator: false
+  default-produces-media-type: application/json
+
+info:
+  app:
+    name: EKS Deployment Management Portal
+    description: ALB ingress, ACM certificates, image history and rollback for EKS
+    version: 1.0.0
+
+logging:
+  level:
+    root: INFO
+    com.devops.eksportal: ${LOG_LEVEL_APP:INFO}
+    AUDIT: INFO
+    com.devops.eksportal.request: INFO
+    org.springframework.web: INFO
+    org.springframework.orm.jpa: WARN
+    org.hibernate: WARN
+    com.zaxxer.hikari: INFO
+    io.fabric8: WARN
+    software.amazon.awssdk: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [req=%X{requestId:-none}] [actor=%X{actor:-system}] [%thread] %logger{40} - %msg%n"
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+management:
+  endpoint:
+    health:
+      show-details: when_authorized
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:false}
+logging:
+  level:
+    com.devops.eksportal: INFO

@@ -1,0 +1,228 @@
+<section class="page">
+  <header class="page-head">
+    <div class="page-head__text">
+      <span class="eyebrow">Onboarding · GitOps contract</span>
+      <h1 class="page-title">Repositories</h1>
+      <p class="page-sub">
+        Register microservices, Angular frontends and monoliths. The portal reads and writes their per-environment Helm
+        values file — the exact file ArgoCD deploys — so no repo structure changes are needed.
+      </p>
+    </div>
+    <div class="row">
+      <div class="count-chip"><span class="count-chip__num">{{ counts().microservices }}</span><span>microservices</span></div>
+      <div class="count-chip"><span class="count-chip__num">{{ counts().frontends }}</span><span>frontends</span></div>
+      <div class="count-chip"><span class="count-chip__num">{{ counts().monoliths }}</span><span>monoliths</span></div>
+      <button class="btn btn--primary" (click)="formOpen.set(!formOpen())">
+        <app-icon name="plus" [size]="14" /> {{ formOpen() ? 'Hide form' : 'Register repo' }}
+      </button>
+    </div>
+  </header>
+
+  @if (formOpen()) {
+    <article class="card">
+      <div class="card__head">
+        <div class="row" style="gap:8px">
+          <span class="card__mark"><app-icon name="repositories" [size]="14" /></span>
+          <div class="stack" style="gap:1px">
+            <span class="card__title">Register a repository</span>
+            <span class="muted" style="font-size:11.5px">
+              Works for service repos and monolith repos that already contain Helm values.
+            </span>
+          </div>
+        </div>
+        <span class="chip chip--red">github + argocd</span>
+      </div>
+
+      <div class="card__body">
+        <div class="form-grid form-grid--3">
+          <label class="field">
+            <span class="field__label">Service name *</span>
+            <input class="input mono" [ngModel]="draft().serviceName" (ngModelChange)="patch('serviceName', $event)"
+                   placeholder="payments-api" />
+            <span class="field__hint">Used for the EKS deployment and ArgoCD application name.</span>
+          </label>
+
+          <label class="field">
+            <span class="field__label">Architecture *</span>
+            <select class="select" [ngModel]="draft().architectureType"
+                    (ngModelChange)="patch('architectureType', $event)">
+              <option value="MICROSERVICE">Microservice (Spring Boot)</option>
+              <option value="FRONTEND">Frontend (Angular)</option>
+              <option value="MONOLITH">Monolith (legacy service)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span class="field__label">Team owner</span>
+            <input class="input" [ngModel]="draft().teamOwner" (ngModelChange)="patch('teamOwner', $event)"
+                   placeholder="payments-squad" />
+          </label>
+
+          <label class="field span-2">
+            <span class="field__label">GitHub repository URL *</span>
+            <input class="input mono" [ngModel]="draft().githubRepoUrl" (ngModelChange)="patch('githubRepoUrl', $event)"
+                   (blur)="deriveImage()" placeholder="https://github.com/enterprise-org/payments-api" />
+          </label>
+
+          <label class="field">
+            <span class="field__label">Default branch</span>
+            <input class="input mono" [ngModel]="draft().defaultBranch" (ngModelChange)="patch('defaultBranch', $event)" />
+          </label>
+
+          <label class="field span-2">
+            <span class="field__label">Helm values path pattern *</span>
+            <input class="input mono" [ngModel]="draft().helmValuesPathPattern"
+                   (ngModelChange)="patch('helmValuesPathPattern', $event)" />
+            <div class="row row--wrap" style="gap:5px;margin-top:3px">
+              @for (preset of presets; track preset.pattern) {
+                <button class="preset" (click)="applyPreset(preset.pattern)">{{ preset.label }}</button>
+              }
+            </div>
+          </label>
+
+          <label class="field">
+            <span class="field__label">GHCR image *</span>
+            <input class="input mono" [ngModel]="draft().ghcrImageName" (ngModelChange)="patch('ghcrImageName', $event)"
+                   placeholder="ghcr.io/enterprise-org/payments-api" />
+          </label>
+
+          <label class="field">
+            <span class="field__label">Service port</span>
+            <input class="input mono" type="number" [ngModel]="draft().servicePort"
+                   (ngModelChange)="patch('servicePort', $event)" />
+          </label>
+
+          <label class="field">
+            <span class="field__label">Health check path</span>
+            <input class="input mono" [ngModel]="draft().healthCheckPath"
+                   (ngModelChange)="patch('healthCheckPath', $event)" />
+          </label>
+
+          <div class="field">
+            <span class="field__label">Resolved path preview</span>
+            <div class="preview">
+              @for (env of previewEnvs; track env) {
+                <span class="preview__row">
+                  <span class="chip chip--outline">{{ env }}</span>
+                  <span class="mono">{{ resolvePreview(draft().helmValuesPathPattern, env) }}</span>
+                </span>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card__foot" style="justify-content:space-between">
+        <span class="muted" style="font-size:11.5px">
+          The portal never runs <span class="mono">kubectl apply</span> — ArgoCD remains the only deployer.
+        </span>
+        <button class="btn btn--primary" [disabled]="saving()" (click)="submit()">
+          {{ saving() ? 'Registering…' : 'Register repository' }}
+        </button>
+      </div>
+    </article>
+  }
+
+  <article class="card">
+    <div class="card__head">
+      <span class="card__title">Registered repositories</span>
+      <span class="chip chip--outline">{{ repositories().length }}</span>
+    </div>
+
+    @if (loading()) {
+      <div class="card__body"><div class="skeleton" style="height: 200px"></div></div>
+    } @else if (repositories().length === 0) {
+      <div class="card__body">
+        <div class="empty">
+          <app-icon name="repositories" [size]="20" />
+          <span class="empty__title">Nothing registered yet</span>
+          <span class="empty__hint">Add your first repository above to start managing images, ingress and certificates.</span>
+        </div>
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Service</th><th>Type</th><th>Repository</th><th>Values pattern</th><th>GHCR image</th>
+              <th>Team</th><th>Port</th><th style="text-align:right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (repo of repositories(); track repo.id) {
+              <tr>
+                <td><a class="table__name" [routerLink]="['/services', repo.serviceName]">{{ repo.serviceName }}</a></td>
+                <td>
+                  <span class="chip chip--outline" [class.chip--dark]="repo.architectureType === 'MONOLITH'">
+                    {{ repo.architectureType.toLowerCase() }}
+                  </span>
+                </td>
+                <td>
+                  <a [href]="repo.githubRepoUrl" target="_blank" rel="noopener" class="repo-link mono">
+                    {{ repo.githubRepoUrl.replace('https://github.com/', 'github.com/') }}
+                    <app-icon name="external" [size]="10" />
+                  </a>
+                  <div class="muted mono" style="font-size:10.5px">branch {{ repo.defaultBranch }}</div>
+                </td>
+                <td>
+                  <span class="mono" style="font-size:11px">{{ repo.helmValuesPathPattern }}</span>
+                  <div class="muted mono" style="font-size:10px">→ {{ resolvePreview(repo.helmValuesPathPattern, 'prod') }}</div>
+                </td>
+                <td class="mono muted" style="font-size:10.5px">{{ repo.ghcrImageName }}</td>
+                <td>{{ repo.teamOwner || '—' }}</td>
+                <td class="mono">{{ repo.servicePort }}</td>
+                <td>
+                  <div class="row" style="justify-content:flex-end;gap:5px">
+                    <a class="btn btn--sm" [routerLink]="['/services', repo.serviceName]" [queryParams]="{ tab: 'helm' }">
+                      Helm values
+                    </a>
+                    @if (confirmDelete() === repo.id) {
+                      <button class="btn btn--sm btn--danger" (click)="remove(repo)">Confirm</button>
+                      <button class="btn btn--sm btn--ghost" (click)="confirmDelete.set(null)">Cancel</button>
+                    } @else {
+                      <button class="btn btn--sm btn--ghost" (click)="confirmDelete.set(repo.id)" title="Remove repository">
+                        <app-icon name="close" [size]="12" />
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </article>
+
+  <article class="card guide">
+    <div class="card__body">
+      <div class="guide__head">
+        <span class="eyebrow">What the portal expects in each repository</span>
+        <span class="chip chip--outline">read + write via GitHub App token</span>
+      </div>
+      <pre class="code-block">helm/
+├── Chart.yaml
+├── values.yaml            # shared defaults
+├── values-dev.yaml        # ← portal writes image.tag + ingress here
+├── values-dev-1.yaml
+├── values-uat.yaml
+└── values-prod.yaml
+
+image:
+  repository: ghcr.io/enterprise-org/payments-api
+  tag: "2.14.3"            # rewritten on rollback
+
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:...</pre>
+      <div class="guide__notes">
+        <div class="note"><app-icon name="check" [size]="13" /><span>Monoliths use the same contract: point the pattern at their legacy values folder.</span></div>
+        <div class="note"><app-icon name="check" [size]="13" /><span>No values file yet? The portal shows the exact YAML it would write, ready to paste.</span></div>
+        <div class="note"><app-icon name="check" [size]="13" /><span>ArgoCD applications are discovered by <span class="mono">{{ '{service}-{env}' }}</span> naming.</span></div>
+      </div>
+    </div>
+  </article>
+</section>

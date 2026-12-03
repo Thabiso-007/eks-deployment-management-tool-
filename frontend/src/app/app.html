@@ -1,0 +1,127 @@
+<div class="shell">
+  <aside class="sidebar" [class.sidebar--open]="menuOpen()">
+    <div class="brand">
+      <span class="brand__mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="26" height="26">
+          <rect width="28" height="28" rx="7" fill="#d0021b" />
+          <path d="M8.2 8.4v11.2M8.2 14l5.4-5.6M8.2 14l5.6 5.6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" />
+          <path d="M17.6 8.4v11.2M17.6 19.6h3.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" />
+        </svg>
+      </span>
+      <span class="brand__text">
+        <strong>Deploy Control</strong>
+        <span>EKS platform portal</span>
+      </span>
+    </div>
+
+    <nav class="nav" aria-label="Main navigation">
+      <p class="eyebrow nav__label">Platform</p>
+      @for (item of platformNav; track item.path) {
+        <a class="nav__item" [routerLink]="item.path" routerLinkActive="nav__item--active" (click)="closeMenu()">
+          <app-icon [name]="item.icon" [size]="16" />
+          <span class="nav__text">{{ item.label }}</span>
+          @if (item.hint) {
+            <span class="nav__hint">{{ item.hint }}</span>
+          }
+        </a>
+      }
+
+      <p class="eyebrow nav__label nav__label--spaced">Configuration</p>
+      @for (item of configNav; track item.path) {
+        <a class="nav__item" [routerLink]="item.path" routerLinkActive="nav__item--active" (click)="closeMenu()">
+          <app-icon [name]="item.icon" [size]="16" />
+          <span class="nav__text">{{ item.label }}</span>
+        </a>
+      }
+
+      <a class="nav__item" [href]="docsPath" target="_blank" rel="noopener">
+        <app-icon name="terminal" [size]="16" />
+        <span class="nav__text">API reference</span>
+        <app-icon name="external" [size]="10" />
+      </a>
+      <span class="nav__docs-note">
+        OpenAPI 3 spec at <span class="mono">/v3/api-docs</span>
+      </span>
+    </nav>
+
+    <div class="cluster-card">
+      <div class="row" style="gap:7px">
+        <app-icon name="cloud" [size]="14" />
+        <span class="eyebrow" style="color:#fff;opacity:.7">Target cluster</span>
+      </div>
+      <strong class="cluster-card__name">{{ store.current().eksCluster }}</strong>
+      <div class="cluster-card__meta">
+        <span class="mono">{{ config()?.awsRegion || 'af-south-1' }}</span>
+        <span class="cluster-card__sep"></span>
+        <span class="mono">{{ store.current().namespace }}</span>
+      </div>
+      <div class="row" style="gap:6px;margin-top:9px;flex-wrap:wrap">
+        @if (config()?.mockMode) {
+          <span class="chip chip--solid" style="height:19px">sandbox data</span>
+        } @else {
+          <span class="chip chip--ok" style="height:19px"><span class="dot"></span>live aws</span>
+        }
+        <span class="chip chip--outline" style="height:19px">IRSA</span>
+      </div>
+    </div>
+
+    <div class="sidebar__foot">
+      <span class="avatar">TM</span>
+      <div class="stack" style="gap:0">
+        <strong style="font-size:12px;color:#fff">Thabiso M.</strong>
+        <span style="font-size:10.5px;color:rgba(255,255,255,.5)">Platform engineering</span>
+      </div>
+    </div>
+  </aside>
+
+  @if (menuOpen()) {
+    <div class="scrim" (click)="closeMenu()"></div>
+  }
+
+  <div class="main">
+    <header class="topbar">
+      <button class="menu-btn" (click)="toggleMenu()" aria-label="Toggle navigation">
+        <span></span><span></span><span></span>
+      </button>
+
+      <div class="env-switch" role="group" aria-label="Environment selector">
+        @for (env of store.mockEnvironments(); track env.slug) {
+          <button
+            class="env-pill env-pill--mock"
+            [class.env-pill--active]="store.selected() === env.slug"
+            (click)="selectEnvironment(env.slug)"
+            [title]="env.eksCluster + ' · ' + env.namespace"
+          >
+            <span class="dot"></span>{{ env.label }}
+          </button>
+        }
+        <span class="env-pill__divider" aria-hidden="true"></span>
+        @for (env of store.promotionEnvironments(); track env.slug) {
+          <button
+            class="env-pill"
+            [class.env-pill--active]="store.selected() === env.slug"
+            (click)="selectEnvironment(env.slug)"
+            [title]="env.eksCluster + ' · ' + env.namespace"
+          >
+            <span class="dot"></span>{{ env.label }}
+          </button>
+        }
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="topbar__meta">
+        <span class="topbar__region mono">{{ config()?.awsRegion || 'af-south-1' }}</span>
+        <span class="chip" [class.chip--red]="store.isProduction()" [class.chip--outline]="!store.isProduction()">
+          {{ store.isProduction() ? 'production guardrails on' : 'safe to deploy' }}
+        </span>
+      </div>
+    </header>
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<app-toast-host />

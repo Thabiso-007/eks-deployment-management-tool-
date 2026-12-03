@@ -1,0 +1,20 @@
+{
+  "/api": {
+    "target": "http://127.0.0.1:8090",
+    "secure": false,
+    "changeOrigin": false,
+    "logLevel": "warn"
+  },
+  "/v3/api-docs": {
+    "target": "http://127.0.0.1:8090",
+    "secure": false,
+    "changeOrigin": false,
+    "logLevel": "warn"
+  },
+  "/swagger-ui": {
+    "target": "http://127.0.0.1:8090",
+    "secure": false,
+    "changeOrigin": false,
+    "logLevel": "warn"
+  }
+}
