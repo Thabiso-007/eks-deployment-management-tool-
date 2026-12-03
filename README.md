@@ -128,6 +128,11 @@ cd frontend && npm start   # terminal 2 — http://localhost:4200 (proxy.conf.js
 | `EKS_KUBECONFIG_PATH` | `~/.kube/config` (or any file) | empty — the pod service account (IRSA) is used |
 | `EKS_KUBECONFIG_CONTEXT` | optional pin to one context | empty |
 
+A kubeconfig written by `aws eks update-kubeconfig` authenticates through an `exec` credential
+plugin (`aws eks get-token`), so the **AWS CLI must be installed** on the machine running the
+backend. `~` in `EKS_KUBECONFIG_PATH` is expanded, and a path without a kubeconfig falls back to the
+normal `KUBECONFIG` / `~/.kube/config` lookup (and finally to the service account).
+
 With a kubeconfig in use the portal resolves **one context per environment**: an exact context name,
 an alias such as `dev-sandbox/eks-dev-sandbox`, or the stock
 `arn:aws:eks:af-south-1:123456789012:cluster/eks-dev-sandbox` name all match the environment's
