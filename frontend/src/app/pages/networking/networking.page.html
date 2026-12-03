@@ -1,0 +1,253 @@
+<section class="page">
+  <header class="page-head">
+    <div class="page-head__text">
+      <span class="eyebrow">AWS Load Balancer Controller · Certificate Manager</span>
+      <h1 class="page-title">Ingress &amp; TLS · {{ store.current().label }}</h1>
+      <p class="page-sub">
+        ALB ingresses and ACM certificates are declared in <span class="mono">values-{{ store.selected() }}.yaml</span>.
+        The portal writes the annotations for you and keeps the certificate ARN in sync with the ingress.
+      </p>
+    </div>
+    <div class="row">
+      <button class="btn" (click)="store.refresh()"><app-icon name="refresh" [size]="14" /> Refresh</button>
+      <button class="btn btn--primary" (click)="requestOpen.set(!requestOpen())">
+        <app-icon name="shield" [size]="14" /> Request certificate
+      </button>
+    </div>
+  </header>
+
+  <div class="grid grid--kpi">
+    <article class="card mini-kpi">
+      <span class="eyebrow">ALB ingresses</span>
+      <strong>{{ ingresses().length }}</strong>
+      <span class="muted">{{ servicesWithoutIngress().length }} services without one</span>
+    </article>
+    <article class="card mini-kpi">
+      <span class="eyebrow">Issued certificates</span>
+      <strong>{{ issued().length }}</strong>
+      <span class="muted">TLS terminated on the ALB</span>
+    </article>
+    <article class="card mini-kpi">
+      <span class="eyebrow">Pending validation</span>
+      <strong [class.warn]="pending().length > 0">{{ pending().length }}</strong>
+      <span class="muted">DNS CNAME not yet propagated</span>
+    </article>
+    <article class="card mini-kpi">
+      <span class="eyebrow">Expiring &lt; 45 days</span>
+      <strong [class.warn]="expiring().length > 0">{{ expiring().length }}</strong>
+      <span class="muted">Renew before the ALB rejects TLS</span>
+    </article>
+  </div>
+
+  @if (requestOpen()) {
+    <article class="card request-card">
+      <div class="card__head">
+        <div class="row" style="gap:8px">
+          <span class="request-card__mark"><app-icon name="lock" [size]="14" /></span>
+          <div class="stack" style="gap:1px">
+            <span class="card__title">Request an ACM certificate</span>
+            <span class="muted" style="font-size:11.5px">DNS validated · region {{ 'af-south-1' }}</span>
+          </div>
+        </div>
+        <button class="btn btn--ghost btn--sm" (click)="requestOpen.set(false)"><app-icon name="close" [size]="14" /></button>
+      </div>
+      <div class="card__body">
+        <div class="form-grid form-grid--3">
+          <label class="field">
+            <span class="field__label">Domain name</span>
+            <input class="input mono" [ngModel]="draft().domainName" (ngModelChange)="patch('domainName', $event)"
+                   placeholder="*.{{ store.selected() }}.enterprise.io" />
+          </label>
+          <label class="field">
+            <span class="field__label">Subject alternative names</span>
+            <input class="input mono" [ngModel]="draft().sans" (ngModelChange)="patch('sans', $event)"
+                   placeholder="api.{{ store.selected() }}.enterprise.io" />
+          </label>
+          <label class="field">
+            <span class="field__label">Attach to service (optional)</span>
+            <select class="select" [ngModel]="draft().serviceName" (ngModelChange)="patch('serviceName', $event)">
+              <option value="">— shared ALB —</option>
+              @for (repo of repositories(); track repo.id) {
+                <option [value]="repo.serviceName">{{ repo.serviceName }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <div class="row row--wrap" style="margin-top:12px;gap:20px">
+          <label class="switch">
+            <input type="checkbox" [ngModel]="draft().autoInject" (ngModelChange)="patch('autoInject', $event)" />
+            <span>Auto-inject ARN into the service ingress values</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" [ngModel]="draft().route53" (ngModelChange)="patch('route53', $event)" />
+            <span>Create the validation CNAME in Route 53</span>
+          </label>
+          <span class="spacer"></span>
+          <button class="btn btn--primary" [disabled]="busy()" (click)="requestCertificate()">
+            {{ busy() ? 'Requesting…' : 'Request certificate' }}
+          </button>
+        </div>
+      </div>
+    </article>
+  }
+
+  <div class="grid grid--2">
+    <article class="card">
+      <div class="card__head">
+        <span class="card__title">ALB ingresses in {{ store.current().label }}</span>
+        <span class="chip chip--red">aws-alb</span>
+      </div>
+      @if (loading()) {
+        <div class="card__body"><div class="skeleton" style="height:180px"></div></div>
+      } @else if (ingresses().length === 0) {
+        <div class="card__body">
+          <div class="empty">
+            <app-icon name="networking" [size]="20" />
+            <span class="empty__title">No ingress configured in this environment</span>
+            <span class="empty__hint">Open a service and add an ALB ingress — the host rule and TLS block are written to its values file.</span>
+          </div>
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>Service</th><th>Host / path</th><th>ALB</th><th>Certificate</th><th></th></tr>
+            </thead>
+            <tbody>
+              @for (ingress of ingresses(); track ingress.serviceName) {
+                <tr>
+                  <td>
+                    <div class="stack" style="gap:2px">
+                      <a class="table__name" [routerLink]="['/services', ingress.serviceName]" [queryParams]="{ tab: 'ingress' }">
+                        {{ ingress.serviceName }}
+                      </a>
+                      <span class="chip chip--outline" style="align-self:flex-start">{{ ingress.scheme }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="stack" style="gap:2px">
+                      <button class="host-copy mono" (click)="copyHost(ingress.host)"
+                              [title]="'Copy ' + ingress.host">
+                        {{ ingress.host }}
+                        <app-icon [name]="copiedHost() === ingress.host ? 'check' : 'external'" [size]="10" />
+                      </button>
+                      <span class="muted mono" style="font-size:10.5px">{{ ingress.path }}</span>
+                    </div>
+                  </td>
+                  <td class="mono muted" style="font-size:10.5px;max-width:180px;word-break:break-all">
+                    {{ ingress.albDnsName }}
+                  </td>
+                  <td>
+                    @if (ingress.certificateArn) {
+                      <span class="chip chip--ok"><app-icon name="lock" [size]="10" /> TLS</span>
+                    } @else {
+                      <span class="chip chip--warn">HTTP only</span>
+                    }
+                  </td>
+                  <td style="text-align:right">
+                    <a class="btn btn--sm" [routerLink]="['/services', ingress.serviceName]" [queryParams]="{ tab: 'ingress' }">Edit</a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </article>
+
+    <article class="card">
+      <div class="card__head">
+        <span class="card__title">ACM certificates</span>
+        <span class="chip chip--outline">{{ certificates().length }}</span>
+      </div>
+      @if (certificates().length === 0) {
+        <div class="card__body">
+          <div class="empty">
+            <app-icon name="lock" [size]="20" />
+            <span class="empty__title">No certificates in {{ store.current().label }}</span>
+            <span class="empty__hint">Request a DNS-validated certificate to terminate TLS on the ALB.</span>
+          </div>
+        </div>
+      } @else {
+        <ul class="cert-list">
+          @for (cert of certificates(); track cert.certificateArn) {
+            <li class="cert">
+              <button class="cert__head" (click)="toggleCert(cert.certificateArn)">
+                <div class="stack" style="gap:2px;min-width:0;text-align:left">
+                  <span class="mono strong" style="font-size:12.5px">{{ cert.domainName }}</span>
+                  <span class="muted" style="font-size:10.5px">
+                    {{ cert.subjectAlternativeNames.length }} SAN(s) ·
+                    {{ cert.notAfter | daysUntil }}
+                    @if (cert.inUseByAlb) { · attached }
+                  </span>
+                </div>
+                <app-status-pill [label]="cert.status" />
+                <app-icon name="chevron" [size]="12" class="muted" />
+              </button>
+
+              @if (expandedCert() === cert.certificateArn) {
+                <div class="cert__detail">
+                  <div class="stack" style="gap:2px">
+                    <span class="eyebrow">ARN</span>
+                    <span class="mono" style="font-size:10.5px;word-break:break-all">{{ cert.certificateArn }}</span>
+                  </div>
+                  @if (cert.inUseByAlb) {
+                    <div class="stack" style="gap:2px">
+                      <span class="eyebrow">In use by ALB</span>
+                      <span class="mono" style="font-size:10.5px;word-break:break-all">{{ cert.inUseByAlb }}</span>
+                    </div>
+                  }
+                  @if (cert.dnsValidationRecords.length > 0) {
+                    <div class="dns-record">
+                      <span class="eyebrow" style="color:var(--red-700)">DNS validation record</span>
+                      @for (record of cert.dnsValidationRecords; track record.recordName) {
+                        <div class="dns-record__grid">
+                          <span class="mono">{{ record.recordType }}</span>
+                          <div class="stack" style="gap:1px">
+                            <span class="eyebrow">Name</span>
+                            <span class="mono">{{ record.recordName }}</span>
+                          </div>
+                          <div class="stack" style="gap:1px">
+                            <span class="eyebrow">Value</span>
+                            <span class="mono">{{ record.recordValue }}</span>
+                          </div>
+                        </div>
+                      }
+                      <span class="muted" style="font-size:11px">
+                        Add this record in Route 53, or enable “create in Route 53” when requesting.
+                      </span>
+                    </div>
+                  }
+                  <div class="row" style="gap:6px;flex-wrap:wrap">
+                    <span class="chip chip--outline">expires {{ cert.notAfter | date: 'dd MMM yyyy' }}</span>
+                    <a class="btn btn--sm" routerLink="/services">Attach to ingress</a>
+                  </div>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </article>
+  </div>
+
+  @if (servicesWithoutIngress().length > 0) {
+    <article class="card">
+      <div class="card__head">
+        <span class="card__title">Services without an ingress</span>
+        <span class="chip chip--warn">{{ servicesWithoutIngress().length }}</span>
+      </div>
+      <div class="card__body">
+        <div class="row row--wrap" style="gap:8px">
+          @for (repo of servicesWithoutIngress(); track repo.id) {
+            <a class="no-ingress" [routerLink]="['/services', repo.serviceName]" [queryParams]="{ tab: 'ingress' }">
+              <span class="mono">{{ repo.serviceName }}</span>
+              <span class="chip chip--outline">{{ repo.architectureType.toLowerCase() }}</span>
+              <app-icon name="plus" [size]="11" />
+            </a>
+          }
+        </div>
+      </div>
+    </article>
+  }
+</section>

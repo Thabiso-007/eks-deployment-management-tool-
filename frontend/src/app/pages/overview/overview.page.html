@@ -1,0 +1,230 @@
+<section class="page">
+  <header class="page-head">
+    <div class="page-head__text">
+      <span class="eyebrow">
+        {{ store.current().mockEnvironment ? 'Mock environment' : 'Promotion environment' }} ·
+        {{ store.current().eksCluster }}
+      </span>
+      <h1 class="page-title">Deployment overview · {{ store.current().label }}</h1>
+      <p class="page-sub">
+        What is actually running in EKS right now, which ALB ingress routes traffic to it, and which ACM certificate
+        secures it — all reconciled from Helm values by ArgoCD.
+      </p>
+    </div>
+    <div class="row">
+      <button class="btn" (click)="store.refresh()">
+        <app-icon name="refresh" [size]="14" /> Refresh
+      </button>
+      <a class="btn btn--primary" routerLink="/networking">
+        <app-icon name="shield" [size]="14" /> Ingress &amp; TLS
+      </a>
+    </div>
+  </header>
+
+  <div class="grid grid--kpi">
+    <article class="card kpi">
+      <div class="kpi__top">
+        <span class="eyebrow">Registered repos</span>
+        <span class="kpi__icon"><app-icon name="repositories" [size]="15" /></span>
+      </div>
+      <strong class="kpi__value">{{ services().length }}</strong>
+      <span class="kpi__foot">microservices, frontends &amp; monoliths</span>
+    </article>
+
+    <article class="card kpi">
+      <div class="kpi__top">
+        <span class="eyebrow">Images running</span>
+        <span class="kpi__icon"><app-icon name="tag" [size]="15" /></span>
+      </div>
+      <strong class="kpi__value">
+        {{ runningCount() }}<span class="kpi__slash">/{{ services().length }}</span>
+      </strong>
+      <span class="kpi__foot" [class.kpi__foot--warn]="missingCount() > 0">
+        {{ missingCount() }} without a deployed image
+      </span>
+    </article>
+
+    <article class="card kpi">
+      <div class="kpi__top">
+        <span class="eyebrow">ALB ingresses</span>
+        <span class="kpi__icon"><app-icon name="networking" [size]="15" /></span>
+      </div>
+      <strong class="kpi__value">{{ ingresses().length }}</strong>
+      <span class="kpi__foot">managed through Helm values</span>
+    </article>
+
+    <article class="card kpi">
+      <div class="kpi__top">
+        <span class="eyebrow">ACM certificates</span>
+        <span class="kpi__icon"><app-icon name="lock" [size]="15" /></span>
+      </div>
+      <strong class="kpi__value">{{ issuedCerts() }}</strong>
+      <span class="kpi__foot" [class.kpi__foot--warn]="pendingCerts() > 0 || expiringCerts().length > 0">
+        {{ expiringCerts().length }} expiring soon · {{ pendingCerts() }} pending validation
+      </span>
+    </article>
+
+    <article class="card kpi">
+      <div class="kpi__top">
+        <span class="eyebrow">ArgoCD drift</span>
+        <span class="kpi__icon"><app-icon name="branch" [size]="15" /></span>
+      </div>
+      <strong class="kpi__value">{{ driftCount() }}</strong>
+      <span class="kpi__foot" [class.kpi__foot--warn]="driftCount() > 0">
+        applications out of sync with Git
+      </span>
+    </article>
+  </div>
+
+  @if (attention().length > 0) {
+    <article class="card attention">
+      <div class="card__head">
+        <div class="row" style="gap:8px">
+          <span class="attention__mark"><app-icon name="alert" [size]="14" /></span>
+          <span class="card__title">Needs attention in {{ store.current().label }}</span>
+        </div>
+        <span class="chip chip--danger">{{ attention().length }} item(s)</span>
+      </div>
+      <ul class="attention__list">
+        @for (item of attention(); track item.title) {
+          <li class="attention__item">
+            <span class="attention__dot" [class.attention__dot--warn]="item.kind === 'drift'"></span>
+            <div class="stack" style="gap:1px;flex:1;min-width:0">
+              <a [routerLink]="item.href" class="attention__title">{{ item.title }}</a>
+              <span class="attention__detail">{{ item.detail }}</span>
+            </div>
+            <app-icon name="chevron" [size]="13" class="muted" />
+          </li>
+        }
+      </ul>
+    </article>
+  }
+
+  <section class="services-head">
+    <div class="row" style="gap:9px">
+      <h2 class="section-title">Services</h2>
+      <span class="chip chip--outline">{{ services().length }} registered</span>
+      <span class="chip chip--red">latest 5 images per service</span>
+    </div>
+    <div class="row">
+      <a class="btn btn--sm" routerLink="/services">Open service explorer <app-icon name="chevron" [size]="12" /></a>
+    </div>
+  </section>
+
+  @if (loading()) {
+    <div class="grid grid--cards">
+      @for (placeholder of [1, 2, 3]; track placeholder) {
+        <div class="card skeleton" style="height: 268px"></div>
+      }
+    </div>
+  } @else if (services().length === 0) {
+    <div class="card card__body">
+      <div class="empty">
+        <app-icon name="repositories" [size]="22" />
+        <span class="empty__title">No repositories registered yet</span>
+        <span class="empty__hint">
+          Register a microservice, frontend or monolith repository with its Helm values path pattern to start managing
+          images, ingresses and certificates.
+        </span>
+        <a class="btn btn--primary btn--sm" routerLink="/repositories">Register repository</a>
+      </div>
+    </div>
+  } @else {
+    <div class="grid grid--cards">
+      @for (service of services(); track service.serviceName) {
+        <article class="card service-card">
+          <header class="service-card__head">
+            <div class="stack" style="gap:3px;min-width:0">
+              <a class="service-card__name" [routerLink]="['/services', service.serviceName]">
+                {{ service.serviceName }}
+              </a>
+              <div class="row" style="gap:5px;flex-wrap:wrap">
+                <span class="chip chip--outline" [class.chip--dark]="service.architectureType === 'MONOLITH'">
+                  {{ service.architectureType.toLowerCase() }}
+                </span>
+                <span class="chip chip--outline">{{ service.environment }}</span>
+                @if (service.mockEnvironment) {
+                  <span class="chip chip--red">mock</span>
+                }
+              </div>
+            </div>
+            <app-status-pill [label]="service.argoHealthStatus" />
+          </header>
+
+          <div class="service-card__body">
+            @if (service.latestRunningImage; as image) {
+              <div class="running">
+                <div class="running__left">
+                  <span class="eyebrow">Latest running image</span>
+                  <div class="running__tag mono">{{ image.tag }}</div>
+                  <span class="running__ref mono truncate" [title]="image.fullImageRef">{{ image.fullImageRef }}</span>
+                </div>
+                <div class="running__right">
+                  <span class="chip chip--ok"><span class="dot"></span>running</span>
+                  <span class="running__time">{{ image.pushedAt | timeAgo }}</span>
+                </div>
+              </div>
+              <div class="running__meta">
+                <span class="mono">{{ (image.gitCommitSha || '').slice(0, 8) }}</span>
+                <span class="divider-v"></span>
+                <span>{{ image.author }}</span>
+                <span class="divider-v"></span>
+                <span>{{ service.readyReplicas }}/{{ service.desiredReplicas }} pods ready</span>
+              </div>
+            } @else {
+              <div class="empty empty--inline">
+                <app-icon name="alert" [size]="17" />
+                <span class="empty__title">No image running</span>
+                <span class="empty__hint">{{ service.statusMessage }}</span>
+              </div>
+            }
+
+            <app-image-timeline [images]="service.recentImages" />
+          </div>
+
+          <footer class="service-card__foot">
+            @if (ingressFor(service.serviceName); as ingress) {
+              <a class="service-card__host mono truncate" [routerLink]="['/services', service.serviceName]" [queryParams]="{ tab: 'ingress' }"
+                 [title]="ingress.host">
+                <app-icon name="networking" [size]="12" /> {{ ingress.host }}
+              </a>
+            } @else {
+              <span class="service-card__host muted"><app-icon name="networking" [size]="12" /> no ingress yet</span>
+            }
+            <div class="row" style="gap:6px">
+              <button class="btn btn--sm" [disabled]="service.recentImages.length < 2" (click)="openRollback(service)"
+                      title="Roll back to one of the last 5 images">
+                <app-icon name="rollback" [size]="12" /> Rollback
+              </button>
+              <a class="btn btn--sm" [routerLink]="['/services', service.serviceName]">Details</a>
+            </div>
+          </footer>
+        </article>
+      }
+    </div>
+  }
+
+  <article class="card pipeline-strip">
+    <div class="pipeline-strip__text">
+      <span class="eyebrow">Delivery path</span>
+      <strong>GitHub Actions builds → GHCR tag → Helm values commit → ArgoCD syncs {{ store.current().eksCluster }}</strong>
+    </div>
+    <div class="pipeline-strip__steps">
+      <span class="step">commit</span>
+      <app-icon name="chevron" [size]="11" />
+      <span class="step">build &amp; scan</span>
+      <app-icon name="chevron" [size]="11" />
+      <span class="step">push ghcr</span>
+      <app-icon name="chevron" [size]="11" />
+      <span class="step">values-{{ store.selected() }}.yaml</span>
+      <app-icon name="chevron" [size]="11" />
+      <span class="step step--accent">argocd sync</span>
+    </div>
+    <a class="btn btn--sm" routerLink="/delivery">Delivery board</a>
+  </article>
+</section>
+
+@if (rollbackFor(); as service) {
+  <app-rollback-dialog [service]="service" [environment]="store.selected()" (closed)="closeRollback()"
+                       (rolledBack)="afterRollback()" />
+}

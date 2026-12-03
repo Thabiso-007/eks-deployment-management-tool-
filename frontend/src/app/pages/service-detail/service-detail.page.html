@@ -1,0 +1,563 @@
+<section class="page">
+  <nav class="breadcrumb">
+    <a routerLink="/services">Services</a>
+    <app-icon name="chevron" [size]="10" />
+    <span>{{ serviceName() }}</span>
+    <app-icon name="chevron" [size]="10" />
+    <span class="strong">{{ store.current().label }}</span>
+  </nav>
+
+  <header class="page-head">
+    <div class="page-head__text">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <h1 class="page-title">{{ serviceName() }}</h1>
+        @if (dashboard(); as dash) {
+          <span class="chip chip--outline" [class.chip--dark]="dash.architectureType === 'MONOLITH'">
+            {{ dash.architectureType.toLowerCase() }}
+          </span>
+          <span class="chip chip--outline">{{ dash.environment }}</span>
+          @if (dash.mockEnvironment) { <span class="chip chip--red">mock env</span> }
+        }
+      </div>
+      <p class="page-sub">
+        @if (repo(); as r) {
+          <a [href]="r.githubRepoUrl" target="_blank" rel="noopener" class="link-quiet">
+            {{ r.githubRepoUrl }} <app-icon name="external" [size]="11" />
+          </a>
+          <span class="muted"> · Branch {{ r.defaultBranch }} · Values pattern </span>
+          <span class="code-inline">{{ r.helmValuesPathPattern }}</span>
+        } @else {
+          Helm values, ingress and image history for this service.
+        }
+      </p>
+    </div>
+    <div class="row">
+      <button class="btn" (click)="store.refresh()"><app-icon name="refresh" [size]="14" /> Refresh</button>
+      <button class="btn btn--primary" [disabled]="!images().length" (click)="openRollback(null)">
+        <app-icon name="rollback" [size]="14" /> Roll back
+      </button>
+    </div>
+  </header>
+
+  @if (loading()) {
+    <div class="skeleton" style="height: 140px"></div>
+  } @else if (dashboard(); as dash) {
+    <div class="grid grid--kpi">
+      <article class="card summary">
+        <span class="eyebrow">Latest running image</span>
+        @if (dash.latestRunningImage; as image) {
+          <strong class="summary__value mono">{{ image.tag }}</strong>
+          <span class="summary__sub">pushed {{ image.pushedAt | timeAgo }} by {{ image.author }}</span>
+        } @else {
+          <strong class="summary__value summary__value--muted">none</strong>
+          <span class="summary__sub summary__sub--warn">No image running in this environment</span>
+        }
+      </article>
+
+      <article class="card summary">
+        <span class="eyebrow">Replicas ready</span>
+        <strong class="summary__value">{{ dash.readyReplicas }}<span class="summary__slash">/{{ dash.desiredReplicas }}</span></strong>
+        <span class="summary__sub">{{ store.current().namespace }}</span>
+      </article>
+
+      <article class="card summary">
+        <span class="eyebrow">ArgoCD state</span>
+        <div class="row" style="gap:5px;margin-top:6px">
+          <app-status-pill [label]="dash.argoSyncStatus" />
+          <app-status-pill [label]="dash.argoHealthStatus" />
+        </div>
+        <span class="summary__sub mono">{{ repo()?.argoAppPrefix || serviceName() }}-{{ dash.environment }}</span>
+      </article>
+
+      <article class="card summary">
+        <span class="eyebrow">Ingress</span>
+        @if (ingress(); as ing) {
+          <strong class="summary__value summary__value--sm mono">{{ ing.host }}</strong>
+          <span class="summary__sub">{{ ing.scheme }} ALB · {{ ing.certificateArn ? 'TLS attached' : 'no certificate' }}</span>
+        } @else {
+          <strong class="summary__value summary__value--muted">not configured</strong>
+          <span class="summary__sub">No ALB ingress in the Helm values</span>
+        }
+      </article>
+    </div>
+
+    <div class="tabs">
+      <button class="tab" [class.tab--active]="tab() === 'images'" (click)="setTab('images')">Images &amp; rollback</button>
+      <button class="tab" [class.tab--active]="tab() === 'ingress'" (click)="setTab('ingress')">ALB ingress &amp; TLS</button>
+      <button class="tab" [class.tab--active]="tab() === 'helm'" (click)="setTab('helm')">Helm values</button>
+      <button class="tab" [class.tab--active]="tab() === 'pipelines'" (click)="setTab('pipelines')">Delivery</button>
+    </div>
+
+    @switch (tab()) {
+      @case ('images') {
+        <div class="grid grid--2">
+          <article class="card">
+            <div class="card__head">
+              <span class="card__title">Image history — last 5 builds</span>
+              <span class="chip chip--outline">GHCR · {{ serviceName() }}</span>
+            </div>
+            <div class="card__body" style="padding-bottom:0">
+              <app-image-timeline [images]="images()" />
+            </div>
+            @if (images().length === 0) {
+              <div class="card__body">
+                <div class="empty">
+                  <app-icon name="alert" [size]="20" />
+                  <span class="empty__title">No images published</span>
+                  <span class="empty__hint">
+                    GitHub Actions has not pushed a container image for this service yet. Once the workflow completes,
+                    the last five builds appear here automatically.
+                  </span>
+                </div>
+              </div>
+            } @else {
+              <div class="table-wrap" style="margin-top: 12px">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Tag</th>
+                      <th>Commit</th>
+                      <th>Author</th>
+                      <th>Pushed</th>
+                      <th></th>
+                      <th style="text-align:right">Rollback</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (image of images(); track image.tag) {
+                      <tr>
+                        <td>
+                          <div class="row" style="gap:6px">
+                            <span class="mono strong">{{ image.tag }}</span>
+                            @if (image.currentlyRunning) { <span class="chip chip--red">running</span> }
+                          </div>
+                        </td>
+                        <td class="mono muted">{{ (image.gitCommitSha || '—').slice(0, 8) }}</td>
+                        <td>{{ image.author || '—' }}</td>
+                        <td class="muted">{{ image.pushedAt | timeAgo }}</td>
+                        <td>
+                          @if (image.workflowRunUrl) {
+                            <a [href]="image.workflowRunUrl" target="_blank" rel="noopener" class="link-quiet run-link">
+                              workflow <app-icon name="external" [size]="10" />
+                            </a>
+                          }
+                        </td>
+                        <td style="text-align:right">
+                          <button class="btn btn--sm" [disabled]="image.currentlyRunning" (click)="openRollback(image.tag)">
+                            <app-icon name="rollback" [size]="11" />
+                            {{ image.currentlyRunning ? 'in use' : 'deploy this' }}
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+            <div class="card__foot">
+              <app-icon name="terminal" [size]="13" class="muted" />
+              <span class="muted" style="font-size:11.5px">
+                Latest running image is read from the EKS deployment, not from Helm — that is how drift becomes visible.
+              </span>
+            </div>
+          </article>
+
+          <div class="stack" style="gap:16px">
+            <article class="card">
+              <div class="card__head"><span class="card__title">Rollback policy</span></div>
+              <div class="card__body stack" style="gap:10px">
+                <div class="policy">
+                  <span class="policy__num">1</span>
+                  <div class="stack"><strong>Pick a build</strong><span class="muted">Any of the 5 most recent GHCR images.</span></div>
+                </div>
+                <div class="policy">
+                  <span class="policy__num">2</span>
+                  <div class="stack"><strong>Values commit</strong><span class="muted">The portal rewrites <span class="code-inline">image.tag</span> on the environment branch.</span></div>
+                </div>
+                <div class="policy">
+                  <span class="policy__num">3</span>
+                  <div class="stack"><strong>ArgoCD sync</strong><span class="muted">The application reconciles {{ store.current().eksCluster }}.</span></div>
+                </div>
+                @if (store.isProduction()) {
+                  <div class="callout callout--danger">
+                    <app-icon name="lock" [size]="14" />
+                    <span>Production rollback is audit-logged. Confirm the incident ticket before committing.</span>
+                  </div>
+                }
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card__head"><span class="card__title">Environment configuration</span></div>
+              <div class="card__body">
+                <dl class="kv">
+                  <div><dt>Cluster</dt><dd class="mono">{{ store.current().eksCluster }}</dd></div>
+                  <div><dt>Namespace</dt><dd class="mono">{{ store.current().namespace }}</dd></div>
+                  <div><dt>Values file</dt><dd class="mono">{{ helm()?.resolvedPath || '—' }}</dd></div>
+                  <div><dt>Registry</dt><dd class="mono">{{ repo()?.ghcrImageName || '—' }}</dd></div>
+                  <div><dt>Service port</dt><dd class="mono">{{ repo()?.servicePort || '—' }}</dd></div>
+                  <div><dt>Health path</dt><dd class="mono">{{ repo()?.healthCheckPath || '—' }}</dd></div>
+                </dl>
+              </div>
+            </article>
+          </div>
+        </div>
+      }
+
+      @case ('ingress') {
+        <div class="grid grid--2">
+          <article class="card">
+            <div class="card__head">
+              <div class="stack" style="gap:2px">
+                <span class="card__title">AWS ALB ingress</span>
+                <span class="muted" style="font-size:11.5px">
+                  Written into <span class="mono">{{ helm()?.resolvedPath || 'helm/values-' + store.selected() + '.yaml' }}</span>
+                </span>
+              </div>
+              <span class="chip chip--red">alb.ingress.kubernetes.io</span>
+            </div>
+            <div class="card__body">
+              <div class="form-grid">
+                <label class="field span-2">
+                  <span class="field__label">Hostname</span>
+                  <input class="input mono" [ngModel]="draft().host" (ngModelChange)="patch('host', $event)"
+                         placeholder="payments.dev.enterprise.io" />
+                  <span class="field__hint">Must be covered by the ACM certificate attached below.</span>
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Path</span>
+                  <input class="input mono" [ngModel]="draft().path" (ngModelChange)="patch('path', $event)" />
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Path type</span>
+                  <input class="input" value="Prefix" disabled />
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Scheme</span>
+                  <select class="select" [ngModel]="draft().scheme" (ngModelChange)="patch('scheme', $event)">
+                    <option value="internet-facing">internet-facing</option>
+                    <option value="internal">internal</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Target type</span>
+                  <select class="select" [ngModel]="draft().targetType" (ngModelChange)="patch('targetType', $event)">
+                    <option value="ip">ip (Fargate / IPv4 pods)</option>
+                    <option value="instance">instance (node port)</option>
+                  </select>
+                </label>
+
+                <label class="field span-2">
+                  <span class="field__label">ACM certificate</span>
+                  <select class="select" [ngModel]="draft().certificateArn" (ngModelChange)="patch('certificateArn', $event)">
+                    <option value="">— none (HTTP only) —</option>
+                    @for (cert of certificateOptions(); track cert.certificateArn) {
+                      <option [value]="cert.certificateArn">{{ cert.domainName }} · {{ cert.status }}</option>
+                    }
+                  </select>
+                  <span class="field__hint">
+                    {{ certificateOptions().length }} issued certificate(s) available in {{ store.current().label }}.
+                    Request a new one below.
+                  </span>
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Ingress group</span>
+                  <input class="input mono" [ngModel]="draft().groupName" (ngModelChange)="patch('groupName', $event)"
+                         placeholder="payments-dev" />
+                </label>
+
+                <label class="field">
+                  <span class="field__label">Health check path</span>
+                  <input class="input mono" [ngModel]="draft().healthcheckPath" (ngModelChange)="patch('healthcheckPath', $event)" />
+                </label>
+
+                <label class="field span-2">
+                  <span class="field__label">WAFv2 ACL arn (optional)</span>
+                  <input class="input mono" [ngModel]="draft().wafAclArn" (ngModelChange)="patch('wafAclArn', $event)"
+                         placeholder="arn:aws:wafv2:af-south-1:114997845236:regional/webacl/..." />
+                </label>
+              </div>
+
+              @if (ingressError()) {
+                <p class="field__error" style="margin-top:10px">{{ ingressError() }}</p>
+              }
+
+              <label class="switch" style="margin-top:14px">
+                <input type="checkbox" [ngModel]="draft().triggerArgoSync"
+                       (ngModelChange)="patch('triggerArgoSync', $event)" />
+                <span>Commit to GitHub and trigger ArgoCD sync after saving</span>
+              </label>
+            </div>
+            <div class="card__foot" style="justify-content:space-between">
+              <span class="muted" style="font-size:11.5px">TLS policy: {{ draft().sslPolicy }}</span>
+              <button class="btn btn--primary" [disabled]="saving()" (click)="saveIngress()">
+                {{ saving() ? 'Committing…' : 'Save ingress to Helm values' }}
+              </button>
+            </div>
+          </article>
+
+          <div class="stack" style="gap:16px">
+            @if (ingress(); as ing) {
+              <article class="card">
+                <div class="card__head">
+                  <span class="card__title">Live ALB</span>
+                  <span class="chip chip--ok"><span class="dot"></span>{{ ing.scheme }}</span>
+                </div>
+                <div class="card__body stack" style="gap:10px">
+                  <div class="stack" style="gap:2px">
+                    <span class="eyebrow">DNS name</span>
+                    <span class="mono" style="font-size:11.5px;word-break:break-all">{{ ing.albDnsName }}</span>
+                  </div>
+                  <div class="row" style="gap:6px;flex-wrap:wrap">
+                    <span class="chip chip--outline">{{ ing.targetType }} target</span>
+                    <span class="chip chip--outline">{{ ing.groupName }}</span>
+                    <span class="chip chip--outline">{{ ing.sslPolicy }}</span>
+                  </div>
+                  <div class="divider"></div>
+                  <div class="stack" style="gap:6px">
+                    <span class="eyebrow">Annotations written to values</span>
+                    <dl class="annotations">
+                      @for (entry of ingressAnnotations(); track entry[0]) {
+                        <div class="annotations__row">
+                          <dt class="mono">{{ entry[0] }}</dt>
+                          <dd class="mono">{{ entry[1] }}</dd>
+                        </div>
+                      }
+                    </dl>
+                  </div>
+                </div>
+              </article>
+            } @else {
+              <article class="card">
+                <div class="card__body">
+                  <div class="empty">
+                    <app-icon name="networking" [size]="20" />
+                    <span class="empty__title">No ALB ingress yet</span>
+                    <span class="empty__hint">
+                      Fill in the hostname and save — the portal writes the ALB annotations, host rule and TLS block into
+                      the environment values file.
+                    </span>
+                  </div>
+                </div>
+              </article>
+            }
+
+            <article class="card">
+              <div class="card__head">
+                <span class="card__title">TLS certificates · {{ store.current().label }}</span>
+                <span class="chip chip--outline">{{ certificates().length }}</span>
+              </div>
+              <div class="card__body">
+                @if (certificates().length === 0) {
+                  <div class="empty">
+                    <app-icon name="lock" [size]="18" />
+                    <span class="empty__title">No ACM certificates</span>
+                    <span class="empty__hint">Request one below; it can be auto-attached to this ingress.</span>
+                  </div>
+                } @else {
+                  <ul class="cert-list">
+                    @for (cert of certificates(); track cert.certificateArn) {
+                      <li class="cert">
+                        <div class="stack" style="gap:1px;min-width:0">
+                          <span class="mono strong" style="font-size:12px">{{ cert.domainName }}</span>
+                          <span class="muted" style="font-size:10.5px">{{ cert.notAfter | daysUntil }}</span>
+                        </div>
+                        <app-status-pill [label]="cert.status" />
+                      </li>
+                    }
+                  </ul>
+                }
+
+                <div class="divider" style="margin:14px 0"></div>
+
+                <div class="stack" style="gap:2px">
+                  <strong style="font-size:12.5px">Request a certificate from ACM</strong>
+                  <span class="muted" style="font-size:11.5px">DNS validation · auto-injected into this ingress</span>
+                </div>
+
+                <div class="stack" style="gap:10px;margin-top:10px">
+                  <label class="field">
+                    <span class="field__label">Domain</span>
+                    <input class="input mono" [ngModel]="certDraft().domainName"
+                           (ngModelChange)="patchCert('domainName', $event)" placeholder="*.{{ store.selected() }}.enterprise.io" />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Subject alternative names (comma separated)</span>
+                    <input class="input mono" [ngModel]="certDraft().sans"
+                           (ngModelChange)="patchCert('sans', $event)" placeholder="api.dev.enterprise.io, portal.dev.enterprise.io" />
+                  </label>
+                  <label class="switch">
+                    <input type="checkbox" [ngModel]="certDraft().autoInject"
+                           (ngModelChange)="patchCert('autoInject', $event)" />
+                    <span>Attach the new certificate ARN to the ingress values</span>
+                  </label>
+                  <label class="switch">
+                    <input type="checkbox" [ngModel]="certDraft().route53"
+                           (ngModelChange)="patchCert('route53', $event)" />
+                    <span>Create the DNS validation record in Route 53</span>
+                  </label>
+                  <button class="btn btn--primary btn--block" [disabled]="certBusy()" (click)="requestCertificate()">
+                    <app-icon name="shield" [size]="13" />
+                    {{ certBusy() ? 'Requesting…' : 'Request certificate' }}
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      }
+
+      @case ('helm') {
+        <div class="grid grid--2">
+          <article class="card">
+            <div class="card__head">
+              <div class="stack" style="gap:2px">
+                <span class="card__title">{{ helm()?.resolvedPath || 'values file' }}</span>
+                <span class="muted" style="font-size:11px">
+                  branch <span class="mono">{{ helm()?.branch }}</span> · ArgoCD source of truth
+                </span>
+              </div>
+              <button class="btn btn--sm" (click)="copyYaml()">
+                <app-icon [name]="copied() ? 'check' : 'terminal'" [size]="12" />
+                {{ copied() ? 'Copied' : 'Copy YAML' }}
+              </button>
+            </div>
+            <div class="card__body">
+              @if (helm(); as h) {
+                <pre class="code-block">{{ h.rawYaml }}</pre>
+              } @else {
+                <div class="empty"><span class="empty__title">Values file unavailable</span></div>
+              }
+            </div>
+          </article>
+
+          <div class="stack" style="gap:16px">
+            <article class="card">
+              <div class="card__head"><span class="card__title">Parsed values</span></div>
+              <div class="card__body">
+                @if (helm(); as h) {
+                  <dl class="kv">
+                    <div><dt>Image repository</dt><dd class="mono">{{ h.imageRepository || '—' }}</dd></div>
+                    <div><dt>Image tag</dt><dd class="mono strong">{{ h.imageTag || '—' }}</dd></div>
+                    <div><dt>Ingress enabled</dt><dd>{{ h.ingressEnabled ? 'yes' : 'no' }}</dd></div>
+                    <div><dt>Host</dt><dd class="mono">{{ h.ingressHost || '—' }}</dd></div>
+                    <div class="span-2"><dt>Certificate ARN</dt><dd class="mono" style="word-break:break-all">{{ h.certificateArn || '—' }}</dd></div>
+                    <div><dt>Architecture</dt><dd>{{ h.architectureType.toLowerCase() }}</dd></div>
+                    <div><dt>Environment</dt><dd>{{ h.environment }}</dd></div>
+                  </dl>
+                }
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card__head"><span class="card__title">How this file is consumed</span></div>
+              <div class="card__body stack" style="gap:9px">
+                <div class="flow-step"><span class="flow-step__dot"></span><div><strong>ArgoCD Application</strong><span class="muted"> watches this path in the repo</span></div></div>
+                <div class="flow-step"><span class="flow-step__dot"></span><div><strong>Helm values merge</strong><span class="muted"> with the shared chart defaults</span></div></div>
+                <div class="flow-step"><span class="flow-step__dot"></span><div><strong>EKS deployment</strong><span class="muted"> rolls out the image + ALB ingress</span></div></div>
+                <div class="flow-step"><span class="flow-step__dot flow-step__dot--accent"></span><div><strong>AWS Load Balancer Controller</strong><span class="muted"> provisions the ALB from annotations</span></div></div>
+                <div class="flow-step"><span class="flow-step__dot"></span><div><strong>ACM certificate</strong><span class="muted"> terminates TLS on 443</span></div></div>
+              </div>
+            </article>
+          </div>
+        </div>
+      }
+
+      @case ('pipelines') {
+        <article class="card">
+          <div class="card__head">
+            <span class="card__title">GitHub Actions &amp; ArgoCD</span>
+            <span class="chip chip--outline">{{ pipelines().length }} application(s)</span>
+          </div>
+          @if (pipelines().length === 0) {
+            <div class="card__body">
+              <div class="empty">
+                <app-icon name="delivery" [size]="20" />
+                <span class="empty__title">No pipeline records</span>
+                <span class="empty__hint">Once the workflow runs for this service, its build and ArgoCD state appear here.</span>
+              </div>
+            </div>
+          } @else {
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr><th>Workflow</th><th>Branch</th><th>Commit</th><th>Build</th><th>Argo application</th><th>Sync</th><th>Health</th><th>Updated</th></tr>
+                </thead>
+                <tbody>
+                  @for (pipeline of pipelines(); track pipeline.argoAppName) {
+                    <tr>
+                      <td class="strong">{{ pipeline.workflowName }}</td>
+                      <td class="mono">{{ pipeline.branch }}</td>
+                      <td class="mono muted">{{ pipeline.commitSha.slice(0, 8) }}</td>
+                      <td><app-status-pill [label]="pipeline.conclusion" /></td>
+                      <td class="mono">{{ pipeline.argoAppName }}</td>
+                      <td><app-status-pill [label]="pipeline.argoSyncStatus" /></td>
+                      <td><app-status-pill [label]="pipeline.argoHealthStatus" /></td>
+                      <td class="muted">{{ pipeline.updatedAt | timeAgo }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </article>
+      }
+    }
+  } @else if (!loading()) {
+    <div class="card card__body">
+      <div class="empty">
+        <app-icon name="alert" [size]="22" />
+        <span class="empty__title">Service not available</span>
+        <span class="empty__hint">
+          {{ serviceName() }} is not registered yet, or the backend API is unreachable. Register the repository first.
+        </span>
+        <a class="btn btn--primary btn--sm" routerLink="/repositories">Go to repositories</a>
+      </div>
+    </div>
+  }
+</section>
+
+@if (dialogOpen() && dashboard(); as dash) {
+  <app-rollback-dialog [service]="dash" [environment]="store.selected()" [initialTag]="rollbackTag()"
+                       (closed)="closeRollback()" (rolledBack)="afterRollback()" />
+}
+
+@if (certResult(); as cert) {
+  <div class="overlay" (click)="closeCertResult()">
+    <div class="cert-modal" (click)="$event.stopPropagation()">
+      <div class="row row--between">
+        <div class="stack" style="gap:2px">
+          <span class="eyebrow">ACM · pending validation</span>
+          <strong style="font-size:15px">{{ cert.domainName }}</strong>
+        </div>
+        <button class="btn btn--ghost btn--sm" (click)="closeCertResult()"><app-icon name="close" [size]="14" /></button>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:6px">
+        Publish this CNAME in Route 53 (or your DNS provider). ACM validates automatically, usually within minutes.
+      </p>
+      <div class="table-wrap" style="margin-top:12px">
+        <table class="table">
+          <thead><tr><th>Type</th><th>Name</th><th>Value</th><th>Status</th></tr></thead>
+          <tbody>
+            @for (record of cert.dnsValidationRecords; track record.recordName) {
+              <tr>
+                <td class="mono">{{ record.recordType }}</td>
+                <td class="mono" style="word-break:break-all">{{ record.recordName }}</td>
+                <td class="mono" style="word-break:break-all">{{ record.recordValue }}</td>
+                <td><app-status-pill [label]="record.validationStatus" /></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button class="btn btn--primary" (click)="closeCertResult()">Done</button>
+      </div>
+    </div>
+  </div>
+}

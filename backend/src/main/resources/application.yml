@@ -1,0 +1,48 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: eks-devops-portal
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:mem:eksportal;DB_CLOSE_DELAY=-1}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+devops:
+  aws:
+    region: ${AWS_REGION:af-south-1}
+    # true = sandbox data, no AWS/EKS/GitHub credentials required.
+    # Set DEVOPS_MOCK_MODE=false for live ACM / EKS / GHCR / ArgoCD integrations.
+    mock-mode: ${DEVOPS_MOCK_MODE:true}
+  eks:
+    in-cluster: ${EKS_IN_CLUSTER:false}
+    default-cluster: ${EKS_CLUSTER_NAME:eks-enterprise-cluster}
+  github:
+    api-base-url: https://api.github.com
+    token: ${GITHUB_TOKEN:}
+    default-org: ${GITHUB_ORG:enterprise-org}
+  argocd:
+    server-url: ${ARGOCD_SERVER_URL:https://argocd.internal.company.io}
+    token: ${ARGOCD_AUTH_TOKEN:}
+  environments:
+    mock:
+      - dev
+      - dev-1
+      - dev-2
+      - dev-3
+    promotion:
+      - sit
+      - uat
+      - hotfix
+      - prod
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

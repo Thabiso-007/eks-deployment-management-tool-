@@ -1,0 +1,155 @@
+<section class="page">
+  <header class="page-head">
+    <div class="page-head__text">
+      <span class="eyebrow">GitHub Actions → GHCR → ArgoCD → EKS</span>
+      <h1 class="page-title">Delivery board · {{ store.current().label }}</h1>
+      <p class="page-sub">
+        Build provenance and cluster reconciliation in one place. A rollback or ingress change shows up here as a new
+        values commit followed by an ArgoCD sync.
+      </p>
+    </div>
+    <div class="row">
+      <button class="btn" (click)="store.refresh()"><app-icon name="refresh" [size]="14" /> Refresh</button>
+      <a class="btn" routerLink="/services"><app-icon name="services" [size]="14" /> Services</a>
+    </div>
+  </header>
+
+  <div class="grid grid--kpi">
+    <article class="card kpi">
+      <span class="eyebrow">Pipeline success</span>
+      <strong class="kpi__value">{{ successRate() }}<span class="kpi__suffix">%</span></strong>
+      <span class="kpi__foot">{{ successful() }} successful · {{ failing() }} failing</span>
+    </article>
+    <article class="card kpi">
+      <span class="eyebrow">ArgoCD synced</span>
+      <strong class="kpi__value">{{ synced() }}<span class="kpi__suffix">/{{ pipelines().length }}</span></strong>
+      <span class="kpi__foot">{{ outOfSync() }} application(s) drifted</span>
+    </article>
+    <article class="card kpi">
+      <span class="eyebrow">Target</span>
+      <strong class="kpi__value kpi__value--sm mono">{{ store.current().eksCluster }}</strong>
+      <span class="kpi__foot">namespace {{ store.current().namespace }}</span>
+    </article>
+    <article class="card kpi">
+      <span class="eyebrow">Registry</span>
+      <strong class="kpi__value kpi__value--sm mono">ghcr.io</strong>
+      <span class="kpi__foot">5 most recent tags per service</span>
+    </article>
+  </div>
+
+  <article class="card">
+    <div class="card__head">
+      <span class="card__title">Workflow runs &amp; applications</span>
+      <span class="chip chip--outline">{{ pipelines().length }} services</span>
+    </div>
+
+    @if (loading()) {
+      <div class="card__body"><div class="skeleton" style="height: 220px"></div></div>
+    } @else if (pipelines().length === 0) {
+      <div class="card__body">
+        <div class="empty">
+          <app-icon name="delivery" [size]="20" />
+          <span class="empty__title">No pipeline activity recorded</span>
+          <span class="empty__hint">Register a repository and push a commit to see the build and sync state.</span>
+        </div>
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Service</th><th>Workflow</th><th>Commit</th><th>Build</th><th>Argo application</th>
+              <th>Sync</th><th>Health</th><th>Updated</th><th>Run</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (pipeline of pipelines(); track pipeline.serviceName) {
+              <tr>
+                <td><a class="table__name" [routerLink]="['/services', pipeline.serviceName]">{{ pipeline.serviceName }}</a></td>
+                <td>
+                  <div class="stack" style="gap:1px">
+                    <span class="mono" style="font-size:11px">{{ pipeline.workflowName }}</span>
+                    <span class="muted mono" style="font-size:10px">{{ pipeline.branch }}</span>
+                  </div>
+                </td>
+                <td class="mono muted">{{ pipeline.commitSha.slice(0, 8) }}</td>
+                <td>
+                  <div class="row" style="gap:5px">
+                    <app-status-pill [label]="pipeline.conclusion" />
+                    @if (pipeline.status === 'in_progress') {
+                      <span class="pulse" title="in progress"></span>
+                    }
+                  </div>
+                </td>
+                <td class="mono" style="font-size:11px">{{ pipeline.argoAppName }}</td>
+                <td><app-status-pill [label]="pipeline.argoSyncStatus" /></td>
+                <td><app-status-pill [label]="pipeline.argoHealthStatus" /></td>
+                <td class="muted">{{ pipeline.updatedAt | timeAgo }}</td>
+                <td>
+                  <a [href]="pipeline.runUrl" target="_blank" rel="noopener" class="run">
+                    <app-icon name="external" [size]="11" /> actions
+                  </a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </article>
+
+  <div class="grid grid--3">
+    <article class="card">
+      <div class="card__head"><span class="card__title">1 · Build</span><span class="chip chip--outline">GitHub Actions</span></div>
+      <div class="card__body stack" style="gap:7px">
+        <p class="muted" style="font-size:12px">
+          On merge to <span class="mono">main</span>, the workflow builds the Spring Boot or Angular artifact, runs tests,
+          scans the image and pushes it to GHCR tagged with the commit SHA and semantic version.
+        </p>
+        <pre class="code-block" style="max-height: 170px">- name: Build &amp; push
+  uses: docker/build-push-action&#64;v6
+  with:
+    push: true
+    tags: ghcr.io/ORG/SERVICE:$GITHUB_SHA</pre>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card__head"><span class="card__title">2 · Values</span><span class="chip chip--outline">portal / bot commit</span></div>
+      <div class="card__body stack" style="gap:7px">
+        <p class="muted" style="font-size:12px">
+          Image tag, ingress host and certificate ARN live in the environment values file. The portal commits to that
+          file only — never to cluster state.
+        </p>
+        <pre class="code-block" style="max-height: 170px">images:
+  tag: "2.14.3"
+
+ingress:
+  annotations:
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:...</pre>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card__head"><span class="card__title">3 · Sync</span><span class="chip chip--red">ArgoCD</span></div>
+      <div class="card__body stack" style="gap:7px">
+        <p class="muted" style="font-size:12px">
+          ArgoCD detects the values commit and reconciles the EKS deployment. The portal watches sync and health status to
+          flag drift in the overview.
+        </p>
+        <div class="flow">
+          <span class="flow__node">git</span>
+          <app-icon name="chevron" [size]="11" />
+          <span class="flow__node">alb ingress</span>
+          <app-icon name="chevron" [size]="11" />
+          <span class="flow__node">pods</span>
+          <app-icon name="chevron" [size]="11" />
+          <span class="flow__node flow__node--accent">{{ store.current().label }}</span>
+        </div>
+        <span class="muted" style="font-size:11px">
+          Auto-sync is on for dev environments; <strong>prod</strong> requires a manual Argo sync after approval.
+        </span>
+      </div>
+    </article>
+  </div>
+</section>

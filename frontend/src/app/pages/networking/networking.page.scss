@@ -1,0 +1,62 @@
+.mini-kpi { padding: 12px 15px; display: flex; flex-direction: column; gap: 2px; }
+.mini-kpi strong { font-size: 24px; font-weight: 720; letter-spacing: -0.03em; color: var(--ink-900); line-height: 1.2; }
+.mini-kpi strong.warn { color: var(--red-600); }
+.mini-kpi .muted { font-size: 11px; }
+
+.request-card { border-color: var(--red-200); box-shadow: 0 0 0 3px var(--red-50); }
+.request-card__mark {
+  width: 26px; height: 26px; border-radius: 7px;
+  background: var(--red-50); color: var(--red-600);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.host-copy {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--ink-800); font-size: 11.5px; text-align: left;
+}
+.host-copy:hover { color: var(--red-700); }
+
+.cert-list { list-style: none; margin: 0; padding: 0; }
+.cert { border-bottom: 1px solid var(--line); }
+.cert:last-child { border-bottom: none; }
+.cert__head {
+  width: 100%;
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 16px;
+  background: none; border: none; cursor: pointer; text-align: left;
+}
+.cert__head:hover { background: #fcfcfd; }
+.cert__detail {
+  padding: 0 16px 14px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+  background: #fcfcfd;
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
+.dns-record {
+  background: var(--red-50);
+  border: 1px solid var(--red-100);
+  border-radius: 6px;
+  padding: 10px 11px;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.dns-record__grid {
+  display: grid; grid-template-columns: 58px 1fr;
+  gap: 8px; font-size: 10.5px; word-break: break-all;
+  padding-bottom: 7px; border-bottom: 1px dashed var(--red-200);
+}
+.dns-record__grid:last-of-type { border-bottom: none; padding-bottom: 0; }
+.dns-record__grid > div { grid-column: 2; }
+.dns-record__grid > span:first-child { grid-row: 1 / span 2; align-self: center; font-weight: 700; color: var(--red-700); }
+
+.no-ingress {
+  display: inline-flex; align-items: center; gap: 7px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  color: var(--ink-600);
+  text-decoration: none;
+}
+.no-ingress:hover { border-color: var(--red-300); color: var(--red-700); background: var(--red-50); }

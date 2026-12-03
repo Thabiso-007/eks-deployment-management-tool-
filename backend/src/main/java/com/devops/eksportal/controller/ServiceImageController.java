@@ -1,0 +1,132 @@
+package com.devops.eksportal.controller;
+
+import com.devops.eksportal.dto.PortalDtos.*;
+import com.devops.eksportal.model.EnvironmentName;
+import com.devops.eksportal.model.RegisteredRepository;
+import com.devops.eksportal.repository.RegisteredRepositoryDao;
+import com.devops.eksportal.service.*;
+import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/services")
+public class ServiceImageController {
+
+    private final RegisteredRepositoryDao repositoryDao;
+    private final PortalDemoService demo;
+    private final GhcrImageService ghcrImageService;
+    private final KubernetesEksService kubernetesService;
+    private final ImageRollbackService rollbackService;
+    private final HelmValuesGitOpsService gitOps;
+    private final ArgoCdService argoCdService;
+
+    @Value("${devops.aws.mock-mode:true}")
+    private boolean mockMode;
+
+    public ServiceImageController(RegisteredRepositoryDao repositoryDao,
+                                  PortalDemoService demo,
+                                  GhcrImageService ghcrImageService,
+                                  KubernetesEksService kubernetesService,
+                                  ImageRollbackService rollbackService,
+                                  HelmValuesGitOpsService gitOps,
+                                  ArgoCdService argoCdService) {
+        this.repositoryDao = repositoryDao;
+        this.demo = demo;
+        this.ghcrImageService = ghcrImageService;
+        this.kubernetesService = kubernetesService;
+        this.rollbackService = rollbackService;
+        this.gitOps = gitOps;
+        this.argoCdService = argoCdService;
+    }
+
+    @GetMapping
+    public List<ServiceImageDashboardDto> services(@RequestParam(defaultValue = "dev") String environment) {
+        EnvironmentName env = EnvironmentName.fromSlug(environment);
+        if (mockMode) {
+            return demo.dashboards(env);
+        }
+        List<ServiceImageDashboardDto> result = new ArrayList<>();
+        for (RegisteredRepository repo : repositoryDao.findAll()) {
+            result.add(liveDashboard(repo, env));
+        }
+        return result;
+    }
+
+    @GetMapping("/{serviceName}")
+    public ServiceImageDashboardDto service(@PathVariable String serviceName,
+                                            @RequestParam(defaultValue = "dev") String environment) {
+        EnvironmentName env = EnvironmentName.fromSlug(environment);
+        RegisteredRepository repo = gitOps.requireService(serviceName);
+        return mockMode ? demo.dashboard(repo, env) : liveDashboard(repo, env);
+    }
+
+    @GetMapping("/{serviceName}/images")
+    public List<ContainerImageEntryDto> images(@PathVariable String serviceName,
+                                               @RequestParam(defaultValue = "dev") String environment) {
+        EnvironmentName env = EnvironmentName.fromSlug(environment);
+        RegisteredRepository repo = gitOps.requireService(serviceName);
+        if (mockMode) {
+            return demo.imagesFor(serviceName, env.getSlug());
+        }
+        KubernetesEksService.LiveWorkload live = kubernetesService.describeWorkload(
+                env.getEksCluster(), env.getDefaultNamespace(), serviceName);
+        String packageName = repo.getGhcrImageName().contains("/")
+                ? repo.getGhcrImageName().substring(repo.getGhcrImageName().lastIndexOf('/') + 1)
+                : repo.getGhcrImageName();
+        return ghcrImageService.recentImages(gitOps.owner(repo), packageName, live.runningImage());
+    }
+
+    @PostMapping("/rollback")
+    public RollbackResultDto rollback(@Valid @RequestBody ImageRollbackRequest request) {
+        EnvironmentName env = EnvironmentName.fromSlug(request.environment());
+        RegisteredRepository repo = gitOps.requireService(request.serviceName());
+        if (mockMode) {
+            return demo.rollback(repo, env, request.targetImageTag(), request.reason());
+        }
+        return rollbackService.rollback(request);
+    }
+
+    private ServiceImageDashboardDto liveDashboard(RegisteredRepository repo, EnvironmentName env) {
+        KubernetesEksService.LiveWorkload live = kubernetesService.describeWorkload(
+                env.getEksCluster(), env.getDefaultNamespace(), repo.getServiceName());
+
+        String packageName = repo.getGhcrImageName().contains("/")
+                ? repo.getGhcrImageName().substring(repo.getGhcrImageName().lastIndexOf('/') + 1)
+                : repo.getGhcrImageName();
+
+        List<ContainerImageEntryDto> recent = ghcrImageService.recentImages(
+                gitOps.owner(repo), packageName, live.runningImage());
+
+        String runningTag = live.runningImage() != null && live.runningImage().contains(":")
+                ? live.runningImage().substring(live.runningImage().lastIndexOf(':') + 1)
+                : null;
+
+        ContainerImageEntryDto latest = recent.stream()
+                .filter(img -> runningTag != null && runningTag.equals(img.tag()))
+                .findFirst()
+                .orElse(recent.isEmpty() ? null : recent.getFirst());
+
+        ArgoCdService.ArgoStatus argo = argoCdService.status(gitOps.argoAppName(repo, env));
+
+        return new ServiceImageDashboardDto(
+                repo.getServiceName(),
+                repo.getArchitectureType().name(),
+                env.getSlug(),
+                env.isMockEnvironment(),
+                live.found(),
+                live.found()
+                        ? "Running " + runningTag + " in " + env.getDefaultNamespace()
+                        : "No image running in this environment yet.",
+                latest,
+                recent.stream().limit(5).toList(),
+                live.desiredReplicas(),
+                live.readyReplicas(),
+                argo.syncStatus(),
+                argo.healthStatus()
+        );
+    }
+}

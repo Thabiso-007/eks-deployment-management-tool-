@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: eks-devops-portal
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    app.kubernetes.io/part-of: platform-tools
+spec:
+  project: platform-tools
+  source:
+    repoURL: https://github.com/enterprise-org/eks-deployment-management-tool
+    targetRevision: main
+    path: deploy/helm/eks-devops-portal
+    helm:
+      valueFiles:
+        - values.yaml
+      parameters:
+        - name: global.environment
+          value: dev
+        - name: backend.image.tag
+          value: "1.0.0"
+        - name: frontend.image.tag
+          value: "1.0.0"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform-tools
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
