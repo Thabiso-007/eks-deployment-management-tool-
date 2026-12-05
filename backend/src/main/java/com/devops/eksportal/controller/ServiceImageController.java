@@ -6,8 +6,8 @@ import com.devops.eksportal.model.RegisteredRepository;
 import com.devops.eksportal.repository.RegisteredRepositoryDao;
 import com.devops.eksportal.service.ActuatorHealthService;
 import com.devops.eksportal.service.ArgoCdService;
-import com.devops.eksportal.service.GhcrImageService;
 import com.devops.eksportal.service.HelmValuesGitOpsService;
+import com.devops.eksportal.service.ImageHistoryService;
 import com.devops.eksportal.service.ImageRollbackService;
 import com.devops.eksportal.service.KubernetesEksService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,7 +24,7 @@ import java.util.List;
 public class ServiceImageController {
 
     private final RegisteredRepositoryDao repositoryDao;
-    private final GhcrImageService ghcrImageService;
+    private final ImageHistoryService imageHistoryService;
     private final KubernetesEksService kubernetesService;
     private final ImageRollbackService rollbackService;
     private final HelmValuesGitOpsService gitOps;
@@ -32,14 +32,14 @@ public class ServiceImageController {
     private final ActuatorHealthService actuatorHealthService;
 
     public ServiceImageController(RegisteredRepositoryDao repositoryDao,
-                                  GhcrImageService ghcrImageService,
+                                  ImageHistoryService imageHistoryService,
                                   KubernetesEksService kubernetesService,
                                   ImageRollbackService rollbackService,
                                   HelmValuesGitOpsService gitOps,
                                   ArgoCdService argoCdService,
                                   ActuatorHealthService actuatorHealthService) {
         this.repositoryDao = repositoryDao;
-        this.ghcrImageService = ghcrImageService;
+        this.imageHistoryService = imageHistoryService;
         this.kubernetesService = kubernetesService;
         this.rollbackService = rollbackService;
         this.gitOps = gitOps;
@@ -48,7 +48,7 @@ public class ServiceImageController {
     }
 
     @Operation(summary = "Service dashboards",
-        description = "Latest running image (live EKS), the five most recent GHCR builds, replicas and ArgoCD state per service.")
+        description = "Latest running image and the five most recent rollouts, all read from EKS, plus replicas and ArgoCD state per service.")
     @GetMapping
     public List<ServiceImageDashboardDto> services(@RequestParam(defaultValue = "dev") String environment) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);
@@ -68,18 +68,14 @@ public class ServiceImageController {
         return liveDashboard(repo, env);
     }
 
-    @Operation(summary = "Last five images", description = "GHCR package versions capped at five, matched with the running image.")
+    @Operation(summary = "Last five images",
+        description = "Five most recent images this environment has run, reconstructed from deployment revisions in EKS (no registry credentials required).")
     @GetMapping("/{serviceName}/images")
     public List<ContainerImageEntryDto> images(@PathVariable String serviceName,
                                                @RequestParam(defaultValue = "dev") String environment) {
         EnvironmentName env = EnvironmentName.fromSlug(environment);
         RegisteredRepository repo = gitOps.requireService(serviceName);
-        KubernetesEksService.LiveWorkload live = kubernetesService.describeWorkload(
-                env.getEksCluster(), env.getDefaultNamespace(), serviceName);
-        String packageName = repo.getGhcrImageName().contains("/")
-                ? repo.getGhcrImageName().substring(repo.getGhcrImageName().lastIndexOf('/') + 1)
-                : repo.getGhcrImageName();
-        return ghcrImageService.recentImages(gitOps.owner(repo), packageName, live.runningImage());
+        return imageHistoryService.images(repo, env);
     }
 
     /**
@@ -109,21 +105,9 @@ public class ServiceImageController {
         KubernetesEksService.LiveWorkload live = kubernetesService.describeWorkload(
                 env.getEksCluster(), env.getDefaultNamespace(), repo.getServiceName());
 
-        String packageName = repo.getGhcrImageName().contains("/")
-                ? repo.getGhcrImageName().substring(repo.getGhcrImageName().lastIndexOf('/') + 1)
-                : repo.getGhcrImageName();
-
-        List<ContainerImageEntryDto> recent = ghcrImageService.recentImages(
-                gitOps.owner(repo), packageName, live.runningImage());
-
-        String runningTag = live.runningImage() != null && live.runningImage().contains(":")
-                ? live.runningImage().substring(live.runningImage().lastIndexOf(':') + 1)
-                : null;
-
-        ContainerImageEntryDto latest = recent.stream()
-                .filter(img -> runningTag != null && runningTag.equals(img.tag()))
-                .findFirst()
-                .orElse(recent.isEmpty() ? null : recent.getFirst());
+        List<ContainerImageEntryDto> recent = imageHistoryService.images(repo, env, live);
+        ContainerImageEntryDto latest = imageHistoryService.latestRunning(recent, live);
+        String runningTag = live.runningImage() != null ? ImageHistoryService.tagOf(live.runningImage()) : null;
 
         ArgoCdService.ArgoStatus argo = argoCdService.status(gitOps.argoAppName(repo, env));
 
@@ -133,11 +117,11 @@ public class ServiceImageController {
                 env.getSlug(),
                 env.isSandboxEnvironment(),
                 live.found(),
-                live.found()
+                live.found() && runningTag != null
                         ? "Running " + runningTag + " in " + env.getDefaultNamespace()
                         : "No image running in this environment yet.",
                 latest,
-                recent.stream().limit(5).toList(),
+                recent,
                 live.desiredReplicas(),
                 live.readyReplicas(),
                 argo.syncStatus(),

@@ -20,9 +20,12 @@ permissions:
   packages: write
 
 env:
-  REGISTRY: ghcr.io
-  BACKEND_IMAGE: ${{ github.repository_owner }}/eks-devops-portal-backend
-  FRONTEND_IMAGE: ${{ github.repository_owner }}/eks-devops-portal-frontend
+  # Registry for the portal's own images. GHCR by default; point it at JFrog Artifactory with the
+  # repository variables CONTAINER_REGISTRY / CONTAINER_PROJECT and the secrets REGISTRY_USERNAME /
+  # REGISTRY_PASSWORD (a robot account — never the daily-rotating admin password).
+  REGISTRY: ${{ vars.CONTAINER_REGISTRY || 'ghcr.io' }}
+  BACKEND_IMAGE: ${{ vars.CONTAINER_PROJECT || github.repository_owner }}/eks-devops-portal-backend
+  FRONTEND_IMAGE: ${{ vars.CONTAINER_PROJECT || github.repository_owner }}/eks-devops-portal-frontend
 
 jobs:
   backend:
@@ -80,7 +83,7 @@ jobs:
           retention-days: 3
 
   images:
-    name: Build & push images to GHCR
+    name: Build & push images
     needs: [backend, frontend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -92,8 +95,8 @@ jobs:
       - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          password: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_TOKEN }}
 
       - name: Backend image
         uses: docker/build-push-action@v6

@@ -165,7 +165,7 @@ public final class PortalDtos {
             @NotBlank String githubRepoUrl,
             String defaultBranch,
             @NotBlank String helmValuesPathPattern,
-            @NotBlank String ghcrImageName,
+            @NotBlank String imageRepository,
             String teamOwner,
             Integer servicePort,
             String healthCheckPath

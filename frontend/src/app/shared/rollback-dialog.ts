@@ -53,13 +53,13 @@ import { IconComponent } from './icon';
         } @else {
           <div class="dialog__body">
             <div class="field">
-              <span class="field__label">Choose a target build (last 5 published images)</span>
+              <span class="field__label">Choose a target build (last 5 images EKS has run)</span>
               @if (images().length === 0) {
                 <div class="empty">
                   <app-icon name="alert" [size]="18" />
                   <span class="empty__title">No images available</span>
                   <span class="empty__hint">
-                    GitHub Actions has not pushed an image for this environment, so there is nothing to roll back to.
+                    EKS reports no image for this environment yet, so there is nothing to roll back to.
                   </span>
                 </div>
               } @else {
@@ -79,7 +79,7 @@ import { IconComponent } from './icon';
                           }
                         </span>
                         <span class="option__meta">
-                          {{ image.author || 'unknown author' }} · {{ image.pushedAt | date: 'dd MMM yyyy, HH:mm' }}
+                          {{ image.author || 'ArgoCD' }} · {{ image.pushedAt | date: 'dd MMM yyyy, HH:mm' }}
                         </span>
                       </span>
                       <span class="option__digest mono">{{ (image.digest || '').slice(0, 19) }}</span>

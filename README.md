@@ -8,7 +8,7 @@ single source of truth.
 - **Backend:** Spring Boot 3.4 · Java 21 · AWS SDK v2 (ACM, EKS, Route 53, STS) · Fabric8 Kubernetes client · PostgreSQL + Flyway
 - **Frontend:** Angular 21 (standalone components, signals, zoneless) · red & white engineering console theme
 - **API contract:** OpenAPI 3 + Swagger UI (springdoc) at `/v3/api-docs` and `/swagger-ui.html`
-- **Delivery:** GitHub Actions → GHCR → Helm values commit → ArgoCD → EKS
+- **Delivery:** GitHub Actions → JFrog Artifactory → Helm values commit → ArgoCD → EKS
 - **Ingress:** AWS Load Balancer Controller (ALB) annotations, TLS from AWS Certificate Manager
 
 ---
@@ -18,8 +18,8 @@ single source of truth.
 | Capability | Where | What happens |
 |---|---|---|
 | **Show the latest running image** | Overview, Services, Service detail | Reads the live EKS deployment/pods through the Kubernetes API — not just the Helm intent, so drift is visible |
-| **Five-image history** | Service detail → Images & rollback | GHCR package versions (max 5) with tag, digest, commit SHA, author, workflow run |
-| **Empty state** | Anywhere an image is missing | “No image running — GitHub Actions has not published a build to this environment yet.” |
+| **Five-image history** | Service detail → Images & rollback | The five most recent rollout images, reconstructed from EKS deployment revisions — tag, digest, commit parsed from the tag, deploy time, no registry credentials |
+| **Empty state** | Anywhere an image is missing | “No image running in this environment yet.” — no rollout, so no history is invented |
 | **Rollback** | Service card / image table | Rewrites `image.tag` in `values-{env}.yaml`, commits to GitHub, optionally triggers ArgoCD sync |
 | **ALB ingress editor** | Service detail → ALB ingress | Generates `alb.ingress.kubernetes.io/*` annotations, host/path rules and TLS block into Helm values |
 | **ACM certificates** | Ingress & TLS, Service detail | Requests DNS-validated certificates, shows the CNAME validation records, injects the ARN into the ingress values |
@@ -51,7 +51,7 @@ The catalogue is code — add an entry in `backend/.../model/EnvironmentName.jav
 ```
  ┌──────────────────────────────┐        ┌──────────────────────────────────────────┐
  │  Angular 21 portal (SPA)     │  /api  │  Spring Boot 3 / Java 21                 │
- │  • environment switcher      ├───────►│  • ServiceImageController (GHCR + EKS)   │
+ │  • environment switcher      ├───────►│  • ServiceImageController (EKS)          │
  │  • image history & rollback  │        │  • IngressController (ALB annotations)   │
  │  • ALB ingress editor        │        │  • CertificateController (ACM + Route53) │
  │  • ACM certificate requests  │        │  • RepositoryController (values pattern) │
@@ -66,7 +66,7 @@ The catalogue is code — add an entry in `backend/.../model/EnvironmentName.jav
               └───────────────────┘        │  pods, ingresses│ │  actions)│ └───────────┘
                                            └────────────────┘ └──────────┘
                                                                      │
-                                          GitHub Actions ──► GHCR ───┘
+                                    GitHub Actions ──► JFrog ──┘
 ```
 
 **Golden rule:** the portal never applies manifests. It commits to the environment values file; ArgoCD is the only
@@ -100,7 +100,7 @@ export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/eksportal
 export SPRING_DATASOURCE_USERNAME=eksportal
 export SPRING_DATASOURCE_PASSWORD=eksportal
 export EKS_KUBECONFIG_PATH=~/.kube/config     # ← local Kubernetes access
-export GITHUB_TOKEN=ghp_xxx                   # read:packages, repo (contents:write)
+export GITHUB_TOKEN=ghp_xxx                   # repo (contents:write), actions:read
 mvn spring-boot:run                           # http://localhost:8080
 
 # 4. Frontend (proxies /api to 8080 when the proxy target is switched)
@@ -159,7 +159,7 @@ the cluster — locally use the live image/ingress views and the values diff, or
 
 ```bash
 export AWS_REGION=af-south-1
-export GITHUB_TOKEN=ghp_xxx              # read:packages, repo (contents:write for values commits)
+export GITHUB_TOKEN=ghp_xxx              # repo (contents:write), actions:read
 export GITHUB_ORG=enterprise-org
 export ARGOCD_SERVER_URL=https://argocd.internal.enterprise.io
 export ARGOCD_AUTH_TOKEN=...
@@ -176,7 +176,7 @@ export SPRING_DATASOURCE_URL=jdbc:postgresql://...
 | GET | `/api/environments` | Environment catalogue |
 | GET | `/api/services?environment=dev` | Service dashboards (running image, 5-image history, Argo state) |
 | GET | `/api/services/{service}?environment=dev` | Single service dashboard |
-| GET | `/api/services/{service}/images?environment=dev` | Last 5 GHCR images |
+| GET | `/api/services/{service}/images?environment=dev` | Last 5 images the environment has run (EKS revisions) |
 | GET | `/api/services/{service}/health?environment=dev&healthPath=/actuator/health` | Actuator probe + ALB target-group verdict |
 | POST | `/api/services/rollback` | `{serviceName, environment, targetImageTag, reason, triggerArgoSync}` |
 | GET | `/api/repositories` | Registered repos (microservice/frontend/monolith) |
@@ -241,7 +241,7 @@ curl -s http://localhost:8080/v3/api-docs | jq . > docs/openapi.json
 | `ACTUATOR_HEALTH_PATH` | `/actuator/health` | Default ALB health check path |
 | `HEALTH_CONNECT_TIMEOUT_MS` / `HEALTH_REQUEST_TIMEOUT_MS` | `3000` / `4000` | Actuator probe timeouts |
 | `LOG_LEVEL_APP` | `INFO` | Application log level |
-| `GITHUB_TOKEN` / `GITHUB_ORG` | — | Values-file commits + GHCR reads |
+| `GITHUB_TOKEN` / `GITHUB_ORG` | — | Values-file commits + workflow runs |
 | `ARGOCD_SERVER_URL` / `ARGOCD_AUTH_TOKEN` | — | Sync triggers and status |
 | `SPRINGDOC_ENABLED` | `true` (sandbox/dev), `false` (prod profile) | OpenAPI spec + Swagger UI |
 | `AWS_REGION` | `af-south-1` | ACM/EKS/Route 53 region |
@@ -259,11 +259,11 @@ charts/orders-api/values-{env}.yaml       → charts/orders-api/values-prod.yaml
 deploy/legacy/values-{env}.yaml           → monolith, same contract
 ```
 
-The portal reads and rewrites only these keys:
+The portal reads and rewrites only these keys (the repository points at JFrog Artifactory):
 
 ```yaml
 image:
-  repository: ghcr.io/enterprise-org/payments-api
+  repository: jfrog.example.com/docker-local/payments-api
   tag: "2.14.3"                # ← rollback rewrites this
 
 ingress:
@@ -375,14 +375,36 @@ alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
 **Token scopes** (`GITHUB_TOKEN` / GitHub App):
 
 - `repo` (contents read/write) — read and commit values files
-- `read:packages` — list GHCR image versions
 - `actions:read` — workflow runs for the delivery board
 
 **ArgoCD:** each service resolves to an application named `{service}-{env}` (configurable via `argoAppPrefix`).
 Rollback/ingress saves call `POST /api/v1/applications/{name}/sync` when “trigger sync” is enabled.
 
-**Images:** GitHub Actions builds and pushes to GHCR; the delivery board links straight to the workflow run, and the
-portal matches the running image digest from EKS with the GHCR tag.
+**Images:** GitHub Actions builds and pushes to **JFrog Artifactory**. The portal never authenticates to the
+registry — the admin password rotates daily and automation should not depend on it. Instead it reads the
+deployment's ReplicaSet revisions from EKS (§7.1).
+
+### 7.1 How image history is built (no registry access)
+
+| Question | Where the answer comes from |
+|---|---|
+| What is running now? | `Deployment` spec + running `Pod` image and `status.imageID` digest in the environment namespace |
+| Which images ran before? | `ReplicaSet` revisions still owned by that `Deployment` — each keeps its container image, `deployment.kubernetes.io/revision` and creation time |
+| Which build is a tag? | commit SHA parsed from the tag (`2.14.3-a1b2c3d`, `sha-a1b2c3d`) |
+| Who deployed it? | `kubernetes.io/change-cause` when present, otherwise `ArgoCD` |
+
+- No JFrog user, token or admin password is stored, requested or used. The `imageRepository` on a registered
+  repository (`jfrog.example.com/docker-local/payments-api`) is recorded for reference and written to
+  `image.repository` in the values file — it is never contacted.
+- History is capped at five entries, newest revision first, de-duplicated by image, and matched to the running
+  pod so the "currentlyRunning" slot is always truthful.
+- Rollback only accepts a tag that appears in that environment's history, so a typo cannot push a bad tag to
+  GitOps. A digest is only known while a revision's pods still exist (`status.imageID`); older entries simply
+  carry no digest instead of a guessed one.
+- `spec.revisionHistoryLimit` on the Deployment (Helm default 10) bounds how much history exists — five is all
+  the portal ever shows.
+- If you later want the full JFrog catalogue (tags built but never deployed), use a **JFrog robot account** with
+  read-only package permissions and a token — never the admin account. That adapter is not part of the portal yet.
 
 ---
 
@@ -430,7 +452,9 @@ The API docs are served by the backend and proxied by nginx (`/swagger-ui`, `/v3
 
 ArgoCD application manifest: [`deploy/argocd/application.yaml`](deploy/argocd/application.yaml).
 CI: [`.github/workflows/portal-ci.yml`](.github/workflows/portal-ci.yml) builds/tests both apps, pushes multi-arch
-images to GHCR, bumps images and triggers the ArgoCD sync.
+images to the registry (`vars.CONTAINER_REGISTRY`, GHCR by default), bumps images and triggers the ArgoCD sync.
+Set the repository/organisation variables `CONTAINER_REGISTRY`, `CONTAINER_PROJECT` and the secrets
+`REGISTRY_USERNAME` / `REGISTRY_PASSWORD` (a JFrog robot account, not the admin password) to push to Artifactory.
 
 ---
 
@@ -442,8 +466,8 @@ backend/                     Spring Boot 3 / Java 21 API
     config/                  AWS + Kubernetes clients (kubeconfig / in-cluster), REST clients, CORS,
                              request logging filter, OpenAPI
     controller/              REST endpoints (services, ingress, certificates, repos, pipelines)
-    service/                 ACM, EKS/K8s, GHCR, GitHub, ArgoCD, Helm values GitOps, rollback,
-                             actuator health probes, audit log
+    service/                 ACM, EKS/K8s, image history from revisions, GitHub, ArgoCD, Helm values
+                             GitOps, rollback, actuator health probes, audit log
     model/ repository/ dto/  JPA entities, repositories, DTO records
   src/main/resources/application.yml
   src/main/resources/db/migration/      Flyway schema (PostgreSQL)
@@ -473,7 +497,7 @@ deploy/argocd/               ArgoCD Application
 ### Useful next additions
 
 - Promotion PRs (`dev → uat → prod`) generated from a diff of values files
-- Image vulnerability summary from ECR/GHCR scan results
+- Image vulnerability summary from JFrog Xray scan results
 - Cost + namespace quota per environment
 - Audit trail view backed by the Git commit history of the values files
 - Slack/Teams notification on rollback or certificate expiry

@@ -25,7 +25,7 @@ class EnvironmentCatalogTest {
     void parsesAndDumpsHelmValues() {
         Map<String, Object> parsed = HelmValuesGitOpsService.parse("""
                 image:
-                  repository: ghcr.io/enterprise-org/payments-api
+                  repository: jfrog.example.com/docker-local/payments-api
                   tag: "2.14.3"
                 ingress:
                   enabled: true

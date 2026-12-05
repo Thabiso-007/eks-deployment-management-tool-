@@ -103,7 +103,7 @@ public class HelmValuesGitOpsService {
         Map<String, Object> image = asMap(root.get("image"));
         image.put("repository", stringOrNull(image.get("repository")) != null
                 ? image.get("repository")
-                : repo.getGhcrImageName());
+                : repo.getImageRepository());
         image.put("tag", tag);
         root.put("image", image);
 

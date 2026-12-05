@@ -62,7 +62,7 @@ public class RepositoryController {
     }
 
     @Operation(summary = "Register a repository",
-        description = "Onboards a service or monolith with its GitHub URL, GHCR image and values-{env}.yaml path pattern.")
+        description = "Onboards a service or monolith with its GitHub URL, JFrog image repository and values-{env}.yaml path pattern.")
     @PostMapping
     public ResponseEntity<RegisteredRepository> register(@Valid @RequestBody RegisterRepoRequest request) {
         if (repositoryDao.findByServiceName(request.serviceName()).isPresent()) {
@@ -76,7 +76,7 @@ public class RepositoryController {
         repo.setDefaultBranch(request.defaultBranch() != null && !request.defaultBranch().isBlank()
                 ? request.defaultBranch() : "main");
         repo.setHelmValuesPathPattern(request.helmValuesPathPattern());
-        repo.setGhcrImageName(request.ghcrImageName());
+        repo.setImageRepository(request.imageRepository());
         repo.setArgoAppPrefix(request.serviceName().trim());
         repo.setTeamOwner(request.teamOwner());
         repo.setServicePort(request.servicePort() != null ? request.servicePort() : 8080);

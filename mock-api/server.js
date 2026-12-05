@@ -3,7 +3,7 @@
  * Zero-dependency mock of the Spring Boot backend API.
  *
  * It mirrors the exact JSON contract of the real backend so the Angular portal can be
- * explored without AWS, EKS, GHCR or GitHub credentials:
+ * explored without AWS, EKS, JFrog or GitHub credentials:
  *
  *   node mock-api/server.js        → http://localhost:8090
  *   npm start (in /frontend)       → proxies /api to port 8090
@@ -62,7 +62,7 @@ function repo(serviceName, architectureType, pattern, team, port) {
     githubRepoUrl: `https://github.com/enterprise-org/${serviceName}`,
     defaultBranch: 'main',
     helmValuesPathPattern: pattern,
-    ghcrImageName: `ghcr.io/enterprise-org/${serviceName}`,
+    imageRepository: `jfrog.example.com/docker-local/${serviceName}`,
     argoAppPrefix: serviceName,
     teamOwner: team,
     servicePort: port,
@@ -104,18 +104,18 @@ function generateImages(service, env) {
   const offset = Math.min(envIndex(env), 2);
   const seed = [...`${service}${env}`].reduce((a, c) => a + c.charCodeAt(0), 0);
   const shaPrefix = seed.toString(16).padStart(6, '0');
-  const authors = ['thabiso.m@enterprise.io', 'devops-bot', 'naledi.k@enterprise.io', 'ci-runner'];
   const result = [];
   for (let i = 0; i < Math.min(5, tags.length - offset); i += 1) {
     const tag = tags[offset + i];
     result.push({
       tag,
       digest: `sha256:${(seed * (i + 7)).toString(16).padEnd(12, 'a').slice(0, 12)}a1b2c3d4e5f6`,
-      fullImageRef: `ghcr.io/enterprise-org/${service}:${tag}`,
+      fullImageRef: `jfrog.example.com/docker-local/${service}:${tag}`,
       pushedAt: hoursAgo(i * 3 + envIndex(env) + 1),
       gitCommitSha: `${shaPrefix}${'0'.repeat(34)}`,
-      author: authors[i % authors.length],
-      workflowRunUrl: `https://github.com/enterprise-org/${service}/actions/runs/${48120 + i * 7 + envIndex(env)}`,
+      // Mirrors the backend: provenance comes from the ReplicaSet change-cause, not a registry.
+      author: 'ArgoCD',
+      workflowRunUrl: null,
       currentlyRunning: i === 0,
     });
   }
@@ -224,12 +224,12 @@ function helmYaml(service, env, host, path, certArn, annotations) {
     `replicaCount: ${MOCK_ENVS.includes(env) ? 2 : 4}`,
     '',
     'image:',
-    `  repository: ghcr.io/enterprise-org/${service}`,
+    `  repository: jfrog.example.com/docker-local/${service}`,
     `  tag: "${tag}"`,
     '  pullPolicy: IfNotPresent',
     '',
     'imagePullSecrets:',
-    '  - name: ghcr-pull-secret',
+    '  - name: jfrog-pull-secret',
     '',
     'service:',
     '  type: ClusterIP',
@@ -314,7 +314,7 @@ const API_ROUTES = [
   ['GET', '/api/environments', 'Eight environments with cluster and namespace', 'Environments'],
   ['GET', '/api/services?environment=dev', 'Service dashboards: running image + last 5 builds', 'Services'],
   ['GET', '/api/services/{service}', 'Single service dashboard', 'Services'],
-  ['GET', '/api/services/{service}/images', 'Last five GHCR images', 'Services'],
+  ['GET', '/api/services/{service}/images', 'Last five images from EKS revisions', 'Services'],
   ['GET', '/api/services/{service}/health', 'Actuator health probe + ALB verdict', 'Services'],
   ['POST', '/api/services/rollback', 'Rewrite image.tag and trigger ArgoCD', 'Services'],
   ['GET', '/api/ingress?environment=dev', 'ALB ingresses for the environment', 'Ingress'],
@@ -391,7 +391,7 @@ function apiReferenceHtml() {
 <body>
   <header>
     <h1>EKS Deployment Management Portal · API reference</h1>
-    <p>ALB ingress, ACM certificates, GHCR image history, rollback and actuator health checks — every mutation is a GitOps commit that ArgoCD deploys.</p>
+    <p>ALB ingress, ACM certificates, EKS image history, rollback and actuator health checks — every mutation is a GitOps commit that ArgoCD deploys.</p>
     <span class="badge">preview harness · port 8090</span>
   </header>
   <main>
@@ -540,7 +540,7 @@ const server = http.createServer(async (req, res) => {
         githubRepoUrl: body.githubRepoUrl,
         defaultBranch: body.defaultBranch || 'main',
         helmValuesPathPattern: body.helmValuesPathPattern,
-        ghcrImageName: body.ghcrImageName,
+        imageRepository: body.imageRepository,
         argoAppPrefix: body.serviceName,
         teamOwner: body.teamOwner || null,
         servicePort: body.servicePort || 8080,
@@ -564,7 +564,7 @@ const server = http.createServer(async (req, res) => {
         resolvedPath: r.helmValuesPathPattern.replace('{env}', env),
         branch: r.defaultBranch,
         rawYaml: helmYaml(service, env, ing?.host, ing?.path, ing?.certificateArn, ing?.annotations || {}),
-        imageRepository: r.ghcrImageName,
+        imageRepository: r.imageRepository,
         imageTag: running?.tag || '',
         ingressEnabled: Boolean(ing),
         ingressHost: ing?.host || null,
@@ -594,10 +594,10 @@ const server = http.createServer(async (req, res) => {
         updated.unshift({
           tag: body.targetImageTag,
           digest: null,
-          fullImageRef: `ghcr.io/enterprise-org/${r.serviceName}:${body.targetImageTag}`,
+          fullImageRef: `jfrog.example.com/docker-local/${r.serviceName}:${body.targetImageTag}`,
           pushedAt: now(),
           gitCommitSha: null,
-          author: 'rollback',
+          author: 'ArgoCD rollback',
           workflowRunUrl: null,
           currentlyRunning: true,
         });

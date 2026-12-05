@@ -207,14 +207,14 @@
   <article class="card pipeline-strip">
     <div class="pipeline-strip__text">
       <span class="eyebrow">Delivery path</span>
-      <strong>GitHub Actions builds → GHCR tag → Helm values commit → ArgoCD syncs {{ store.current().eksCluster }}</strong>
+      <strong>GitHub Actions builds → JFrog tag → Helm values commit → ArgoCD syncs {{ store.current().eksCluster }}</strong>
     </div>
     <div class="pipeline-strip__steps">
       <span class="step">commit</span>
       <app-icon name="chevron" [size]="11" />
       <span class="step">build &amp; scan</span>
       <app-icon name="chevron" [size]="11" />
-      <span class="step">push ghcr</span>
+      <span class="step">push jfrog</span>
       <app-icon name="chevron" [size]="11" />
       <span class="step">values-{{ store.selected() }}.yaml</span>
       <app-icon name="chevron" [size]="11" />
