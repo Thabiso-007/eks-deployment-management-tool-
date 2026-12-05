@@ -47,7 +47,7 @@
         <span class="eyebrow">Latest running image</span>
         @if (dash.latestRunningImage; as image) {
           <strong class="summary__value mono">{{ image.tag }}</strong>
-          <span class="summary__sub">pushed {{ image.pushedAt | timeAgo }} by {{ image.author }}</span>
+          <span class="summary__sub">deployed {{ image.pushedAt | timeAgo }} by {{ image.author }}</span>
         } @else {
           <strong class="summary__value summary__value--muted">none</strong>
           <span class="summary__sub summary__sub--warn">No image running in this environment</span>
@@ -94,7 +94,7 @@
           <article class="card">
             <div class="card__head">
               <span class="card__title">Image history — last 5 builds</span>
-              <span class="chip chip--outline">GHCR · {{ serviceName() }}</span>
+              <span class="chip chip--outline">JFrog · {{ serviceName() }}</span>
             </div>
             <div class="card__body" style="padding-bottom:0">
               <app-image-timeline [images]="images()" />
@@ -103,9 +103,9 @@
               <div class="card__body">
                 <div class="empty">
                   <app-icon name="alert" [size]="20" />
-                  <span class="empty__title">No images published</span>
+                  <span class="empty__title">No images deployed</span>
                   <span class="empty__hint">
-                    GitHub Actions has not pushed a container image for this service yet. Once the workflow completes,
+                    EKS has no rollout for this service yet. Once GitHub Actions publishes an image to JFrog and ArgoCD syncs,
                     the last five builds appear here automatically.
                   </span>
                 </div>
@@ -118,7 +118,7 @@
                       <th>Tag</th>
                       <th>Commit</th>
                       <th>Author</th>
-                      <th>Pushed</th>
+                      <th>Deployed</th>
                       <th></th>
                       <th style="text-align:right">Rollback</th>
                     </tr>
@@ -168,7 +168,7 @@
               <div class="card__body stack" style="gap:10px">
                 <div class="policy">
                   <span class="policy__num">1</span>
-                  <div class="stack"><strong>Pick a build</strong><span class="muted">Any of the 5 most recent GHCR images.</span></div>
+                  <div class="stack"><strong>Pick a build</strong><span class="muted">Any of the 5 images EKS has run in this environment.</span></div>
                 </div>
                 <div class="policy">
                   <span class="policy__num">2</span>
@@ -194,7 +194,7 @@
                   <div><dt>Cluster</dt><dd class="mono">{{ store.current().eksCluster }}</dd></div>
                   <div><dt>Namespace</dt><dd class="mono">{{ store.current().namespace }}</dd></div>
                   <div><dt>Values file</dt><dd class="mono">{{ helm()?.resolvedPath || '—' }}</dd></div>
-                  <div><dt>Registry</dt><dd class="mono">{{ repo()?.ghcrImageName || '—' }}</dd></div>
+                  <div><dt>Image repository</dt><dd class="mono">{{ repo()?.imageRepository || '—' }}</dd></div>
                   <div><dt>Service port</dt><dd class="mono">{{ repo()?.servicePort || '—' }}</dd></div>
                   <div><dt>Health path</dt><dd class="mono">{{ repo()?.healthCheckPath || '—' }}</dd></div>
                 </dl>

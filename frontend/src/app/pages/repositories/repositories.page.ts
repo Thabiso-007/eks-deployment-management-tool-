@@ -12,11 +12,17 @@ interface RepoDraft {
   githubRepoUrl: string;
   defaultBranch: string;
   helmValuesPathPattern: string;
-  ghcrImageName: string;
+  imageRepository: string;
   teamOwner: string;
   servicePort: number;
   healthCheckPath: string;
 }
+
+/**
+ * Registry the pipelines push to. Override per deployment; images are read back from EKS, never from
+ * the registry, so no credentials are needed here.
+ */
+const DEFAULT_REGISTRY_HOST = 'jfrog.example.com/docker-local';
 
 const PRESETS = [
   { label: 'microservice · helm/', pattern: 'helm/values-{env}.yaml' },
@@ -49,7 +55,7 @@ export class RepositoriesPage {
     githubRepoUrl: '',
     defaultBranch: 'main',
     helmValuesPathPattern: 'helm/values-{env}.yaml',
-    ghcrImageName: '',
+    imageRepository: '',
     teamOwner: '',
     servicePort: 8080,
     healthCheckPath: '/actuator/health',
@@ -92,8 +98,8 @@ export class RepositoriesPage {
 
   protected submit(): void {
     const draft = this.draft();
-    if (!draft.serviceName.trim() || !draft.githubRepoUrl.trim() || !draft.ghcrImageName.trim()) {
-      this.toast.error('Missing fields', 'Service name, repository URL and GHCR image are required.');
+    if (!draft.serviceName.trim() || !draft.githubRepoUrl.trim() || !draft.imageRepository.trim()) {
+      this.toast.error('Missing fields', 'Service name, repository URL and JFrog image repository are required.');
       return;
     }
     if (!draft.helmValuesPathPattern.includes('{env}')) {
@@ -108,7 +114,7 @@ export class RepositoriesPage {
       githubRepoUrl: draft.githubRepoUrl.trim(),
       defaultBranch: draft.defaultBranch || 'main',
       helmValuesPathPattern: draft.helmValuesPathPattern.trim(),
-      ghcrImageName: draft.ghcrImageName.trim(),
+      imageRepository: draft.imageRepository.trim(),
       teamOwner: draft.teamOwner,
       servicePort: Number(draft.servicePort) || 8080,
       healthCheckPath: draft.healthCheckPath || '/actuator/health',
@@ -123,7 +129,7 @@ export class RepositoriesPage {
           ...d,
           serviceName: '',
           githubRepoUrl: '',
-          ghcrImageName: '',
+          imageRepository: '',
         }));
       },
       error: (err) => {
@@ -144,12 +150,16 @@ export class RepositoriesPage {
     });
   }
 
+  protected registryHost(): string {
+    return DEFAULT_REGISTRY_HOST;
+  }
+
   protected deriveImage(): void {
     const url = this.draft().githubRepoUrl;
     if (!url) return;
     const repoName = url.replace(/\.git$/, '').split('/').pop() ?? '';
     const org = url.replace(/\.git$/, '').split('/').slice(-2, -1)[0] ?? 'enterprise-org';
-    this.patch('ghcrImageName', `ghcr.io/${org}/${repoName}`);
+    this.patch('imageRepository', `${this.registryHost()}/${org}/${repoName}`);
     if (!this.draft().serviceName) {
       this.patch('serviceName', repoName);
     }

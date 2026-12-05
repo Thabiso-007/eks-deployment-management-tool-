@@ -81,9 +81,9 @@
           </label>
 
           <label class="field">
-            <span class="field__label">GHCR image *</span>
-            <input class="input mono" [ngModel]="draft().ghcrImageName" (ngModelChange)="patch('ghcrImageName', $event)"
-                   placeholder="ghcr.io/enterprise-org/payments-api" />
+            <span class="field__label">JFrog image repository *</span>
+            <input class="input mono" [ngModel]="draft().imageRepository" (ngModelChange)="patch('imageRepository', $event)"
+                   placeholder="jfrog.example.com/docker-local/payments-api" />
           </label>
 
           <label class="field">
@@ -144,7 +144,7 @@
         <table class="table">
           <thead>
             <tr>
-              <th>Service</th><th>Type</th><th>Repository</th><th>Values pattern</th><th>GHCR image</th>
+              <th>Service</th><th>Type</th><th>Repository</th><th>Values pattern</th><th>Image repository</th>
               <th>Team</th><th>Port</th><th style="text-align:right">Actions</th>
             </tr>
           </thead>
@@ -168,7 +168,7 @@
                   <span class="mono" style="font-size:11px">{{ repo.helmValuesPathPattern }}</span>
                   <div class="muted mono" style="font-size:10px">→ {{ resolvePreview(repo.helmValuesPathPattern, 'prod') }}</div>
                 </td>
-                <td class="mono muted" style="font-size:10.5px">{{ repo.ghcrImageName }}</td>
+                <td class="mono muted" style="font-size:10.5px">{{ repo.imageRepository }}</td>
                 <td>{{ repo.teamOwner || '—' }}</td>
                 <td class="mono">{{ repo.servicePort }}</td>
                 <td>
@@ -209,7 +209,7 @@
 └── values-prod.yaml
 
 image:
-  repository: ghcr.io/enterprise-org/payments-api
+  repository: jfrog.example.com/docker-local/payments-api
   tag: "2.14.3"            # rewritten on rollback
 
 ingress:

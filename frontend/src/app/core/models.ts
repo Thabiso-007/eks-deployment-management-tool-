@@ -42,7 +42,7 @@ export interface RegisteredRepository {
   githubRepoUrl: string;
   defaultBranch: string;
   helmValuesPathPattern: string;
-  ghcrImageName: string;
+  imageRepository: string;
   argoAppPrefix: string;
   teamOwner: string | null;
   servicePort: number;
@@ -56,7 +56,7 @@ export interface RegisterRepoPayload {
   githubRepoUrl: string;
   defaultBranch: string;
   helmValuesPathPattern: string;
-  ghcrImageName: string;
+  imageRepository: string;
   teamOwner: string;
   servicePort: number;
   healthCheckPath: string;

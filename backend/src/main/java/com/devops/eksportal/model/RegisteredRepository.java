@@ -30,8 +30,12 @@ public class RegisteredRepository {
     @Column(nullable = false)
     private String helmValuesPathPattern = "helm/values-{env}.yaml";
 
+    /**
+     * Container repository the pipeline pushes to, e.g. {@code jfrog.example.com/docker-local/payments-api}.
+     * The registry itself is never queried: image history comes from EKS deployment revisions.
+     */
     @Column(nullable = false)
-    private String ghcrImageName;
+    private String imageRepository;
 
     @Column(nullable = false)
     private String argoAppPrefix;
@@ -61,8 +65,8 @@ public class RegisteredRepository {
     public String getHelmValuesPathPattern() { return helmValuesPathPattern; }
     public void setHelmValuesPathPattern(String helmValuesPathPattern) { this.helmValuesPathPattern = helmValuesPathPattern; }
 
-    public String getGhcrImageName() { return ghcrImageName; }
-    public void setGhcrImageName(String ghcrImageName) { this.ghcrImageName = ghcrImageName; }
+    public String getImageRepository() { return imageRepository; }
+    public void setImageRepository(String imageRepository) { this.imageRepository = imageRepository; }
 
     public String getArgoAppPrefix() { return argoAppPrefix; }
     public void setArgoAppPrefix(String argoAppPrefix) { this.argoAppPrefix = argoAppPrefix; }

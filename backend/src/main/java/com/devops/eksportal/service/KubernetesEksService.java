@@ -6,6 +6,7 @@ import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerStatus;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
+import io.fabric8.kubernetes.api.model.apps.ReplicaSet;
 import io.fabric8.kubernetes.api.model.networking.v1.HTTPIngressPath;
 import io.fabric8.kubernetes.api.model.networking.v1.Ingress;
 import io.fabric8.kubernetes.api.model.networking.v1.IngressRule;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,6 +105,164 @@ public class KubernetesEksService {
             return new LiveWorkload(namespace, cluster, image, digest, desired, ready, podName, image != null);
         } catch (Exception ex) {
             return new LiveWorkload(namespace, cluster, null, null, 0, 0, null, false);
+        }
+    }
+
+    /**
+     * One image the environment has actually run, reconstructed from the deployment's
+     * ReplicaSet revisions.
+     */
+    public record ImageRevision(
+            String image,
+            String tag,
+            String digest,
+            long revision,
+            Instant deployedAt,
+            String changeCause,
+            int readyReplicas
+    ) {}
+
+    /**
+     * Image history straight from EKS: every rollout leaves a ReplicaSet behind, and each one still
+     * carries the image it was created with plus its {@code deployment.kubernetes.io/revision}
+     * annotation. That makes the cluster — not the registry — the source of truth for "which images
+     * has this environment run", so no JFrog/GHCR credentials (and no daily-rotating admin password)
+     * are needed to populate the five-slot history.
+     *
+     * <p>ReplicaSets are matched through the Deployment's owner UID so unrelated workloads in the
+     * namespace are ignored. Digests are filled in for revisions whose pods are still around (pods
+     * expose {@code status.imageID}); older revisions may have none, which the UI shows as “—”.</p>
+     */
+    public List<ImageRevision> imageHistory(String cluster, String namespace, String serviceName, int limit) {
+        try {
+            KubernetesClient kubernetesClient = clients.forCluster(cluster);
+            Deployment deployment = kubernetesClient.apps().deployments()
+                    .inNamespace(namespace)
+                    .withName(serviceName)
+                    .get();
+            if (deployment == null) {
+                return List.of();
+            }
+
+            String deploymentUid = deployment.getMetadata() != null ? deployment.getMetadata().getUid() : null;
+            Map<String, String> digests = imageDigests(kubernetesClient, namespace, serviceName);
+
+            // image -> revision, keeping the newest revision for a repeated image
+            Map<String, ImageRevision> newestPerImage = new LinkedHashMap<>();
+            for (ReplicaSet replicaSet : kubernetesClient.apps().replicaSets()
+                    .inNamespace(namespace).list().getItems()) {
+                if (!belongsToDeployment(replicaSet, deploymentUid, serviceName)) {
+                    continue;
+                }
+                String image = firstImage(replicaSet);
+                if (image == null) {
+                    continue;
+                }
+                long revision = revisionOf(replicaSet);
+                ImageRevision candidate = new ImageRevision(
+                        image,
+                        tagOf(image),
+                        digests.get(image),
+                        revision,
+                        deployedAt(replicaSet),
+                        changeCause(replicaSet),
+                        readyReplicas(replicaSet)
+                );
+                ImageRevision existing = newestPerImage.get(image);
+                if (existing == null || candidate.revision() > existing.revision()) {
+                    newestPerImage.put(image, candidate);
+                }
+            }
+
+            return newestPerImage.values().stream()
+                    .sorted(Comparator.comparingLong(ImageRevision::revision).reversed()
+                            .thenComparing(ImageRevision::deployedAt, Comparator.reverseOrder()))
+                    .limit(Math.max(1, limit))
+                    .toList();
+        } catch (Exception ex) {
+            // Cluster unreachable or RBAC gap: the dashboard falls back to the running image only.
+            return List.of();
+        }
+    }
+
+    private Map<String, String> imageDigests(KubernetesClient kubernetesClient, String namespace, String serviceName) {
+        Map<String, String> digests = new HashMap<>();
+        try {
+            for (Pod pod : kubernetesClient.pods().inNamespace(namespace)
+                    .withLabel("app.kubernetes.io/name", serviceName).list().getItems()) {
+                if (pod.getStatus() == null || pod.getStatus().getContainerStatuses() == null) {
+                    continue;
+                }
+                for (ContainerStatus status : pod.getStatus().getContainerStatuses()) {
+                    if (status.getImage() != null && status.getImageID() != null) {
+                        digests.putIfAbsent(status.getImage(), status.getImageID());
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Pods missing (scaled to zero / terminated) simply means no digest for older revisions.
+        }
+        return digests;
+    }
+
+    private static boolean belongsToDeployment(ReplicaSet replicaSet, String deploymentUid, String serviceName) {
+        if (replicaSet.getMetadata() == null) {
+            return false;
+        }
+        if (deploymentUid != null && replicaSet.getMetadata().getOwnerReferences() != null) {
+            return replicaSet.getMetadata().getOwnerReferences().stream()
+                    .anyMatch(ref -> deploymentUid.equals(ref.getUid()));
+        }
+        Map<String, String> labels = replicaSet.getMetadata().getLabels();
+        return labels != null && serviceName.equals(labels.get("app.kubernetes.io/name"));
+    }
+
+    private static String firstImage(ReplicaSet replicaSet) {
+        if (replicaSet.getSpec() == null || replicaSet.getSpec().getTemplate() == null
+                || replicaSet.getSpec().getTemplate().getSpec() == null) {
+            return null;
+        }
+        List<Container> containers = replicaSet.getSpec().getTemplate().getSpec().getContainers();
+        return containers == null || containers.isEmpty() ? null : containers.getFirst().getImage();
+    }
+
+    private static String tagOf(String image) {
+        int colon = image.lastIndexOf(':');
+        int slash = image.lastIndexOf('/');
+        return colon > slash ? image.substring(colon + 1) : "latest";
+    }
+
+    private static long revisionOf(ReplicaSet replicaSet) {
+        Map<String, String> annotations = replicaSet.getMetadata() != null
+                ? replicaSet.getMetadata().getAnnotations() : null;
+        String revision = annotations != null ? annotations.get("deployment.kubernetes.io/revision") : null;
+        try {
+            return revision != null ? Long.parseLong(revision) : 0L;
+        } catch (NumberFormatException ex) {
+            return 0L;
+        }
+    }
+
+    private static String changeCause(ReplicaSet replicaSet) {
+        Map<String, String> annotations = replicaSet.getMetadata() != null
+                ? replicaSet.getMetadata().getAnnotations() : null;
+        return annotations != null ? annotations.get("kubernetes.io/change-cause") : null;
+    }
+
+    private static int readyReplicas(ReplicaSet replicaSet) {
+        if (replicaSet.getStatus() == null || replicaSet.getStatus().getReadyReplicas() == null) {
+            return 0;
+        }
+        return replicaSet.getStatus().getReadyReplicas();
+    }
+
+    private static Instant deployedAt(ReplicaSet replicaSet) {
+        String timestamp = replicaSet.getMetadata() != null
+                ? replicaSet.getMetadata().getCreationTimestamp() : null;
+        try {
+            return timestamp != null ? Instant.parse(timestamp) : Instant.EPOCH;
+        } catch (RuntimeException ex) {
+            return Instant.EPOCH;
         }
     }
 

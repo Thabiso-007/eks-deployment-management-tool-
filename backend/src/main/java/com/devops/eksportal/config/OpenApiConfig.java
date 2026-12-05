@@ -64,7 +64,7 @@ public class OpenApiConfig {
                 ))
                 .tags(List.of(
                         new Tag().name("Environments").description("Environment catalogue and cluster mapping"),
-                        new Tag().name("Services").description("Running images, GHCR history, rollback and actuator health"),
+                        new Tag().name("Services").description("Running images, five-rollout history from EKS, rollback and actuator health"),
                         new Tag().name("Ingress").description("AWS ALB ingress written into Helm values"),
                         new Tag().name("Certificates").description("AWS Certificate Manager requests and DNS validation"),
                         new Tag().name("Repositories").description("Onboarding microservices, frontends and monoliths"),

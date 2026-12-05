@@ -12,13 +12,13 @@ import { ContainerImage } from '../core/models';
           <div
             class="slot"
             [class.slot--running]="slot.image.currentlyRunning"
-            [title]="slot.image.fullImageRef + ' · pushed ' + slot.image.pushedAt"
+            [title]="slot.image.fullImageRef + ' · deployed ' + slot.image.pushedAt"
           >
             <span class="slot__tag mono">{{ slot.image.tag }}</span>
-            <span class="slot__meta">{{ slot.image.currentlyRunning ? 'running' : 'published' }}</span>
+            <span class="slot__meta">{{ slot.image.currentlyRunning ? 'running' : 'previous' }}</span>
           </div>
         } @else {
-          <div class="slot slot--empty" title="No image published in this slot">
+          <div class="slot slot--empty" title="No image deployed in this slot">
             <span class="slot__tag">—</span>
             <span class="slot__meta">empty</span>
           </div>
