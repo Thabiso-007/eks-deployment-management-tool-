@@ -34,12 +34,12 @@ public class AwsAccountCatalog {
             String roleArn,
             boolean crossAccount
     ) {
-        /** UI label: the configured account name, the account id, or "portal account". */
+        /**
+         * UI label: the configured account name (nonprod / prod), or "portal" when the environment
+         * is served from the portal's own account — the account id is shown next to it.
+         */
         public String label() {
-            if (accountName != null && !accountName.isBlank()) {
-                return accountName;
-            }
-            return accountId.isBlank() ? "portal" : accountId;
+            return accountName != null && !accountName.isBlank() ? accountName : "portal";
         }
 
         /** Stable key used to group environments that share an account. */
@@ -98,6 +98,7 @@ public class AwsAccountCatalog {
         if (accountName != null && account == null) {
             log.warn("Environment {} is mapped to unknown AWS account '{}' — falling back to the portal account",
                     environment.getSlug(), accountName);
+            accountName = null;
         }
 
         String accountId = account == null ? "" : text(account.getAccountId());

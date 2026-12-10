@@ -74,6 +74,7 @@ class AwsAccountCatalogTest {
 
         assertThat(target.accountId()).isEqualTo(PORTAL);
         assertThat(target.roleArn()).isEmpty();
+        assertThat(target.label()).isEqualTo("portal");
     }
 
     @Test
