@@ -17,17 +17,17 @@ import java.util.List;
 public class EnvironmentController {
 
     @Operation(summary = "List environments",
-        description = "dev, dev-1, dev-2, dev-3 (sandbox) plus sit, uat, hotfix and prod, with their EKS cluster and namespace.")
+        description = "dev, dev-1, dev-2, dev-3 (mock: where developers mock deployments) plus sit, uat, hotfix and prod, with their EKS cluster and namespace.")
     @GetMapping
     public List<EnvironmentDto> environments() {
         return Arrays.stream(EnvironmentName.values())
                 .map(env -> new EnvironmentDto(
                         env.getSlug(),
                         env.getSlug().toUpperCase(),
-                        env.isSandboxEnvironment(),
+                        env.isMockEnvironment(),
                         env.getEksCluster(),
                         env.getDefaultNamespace(),
-                        env.isSandboxEnvironment() ? "sandbox" : "promotion"
+                        env.isMockEnvironment() ? "mock" : "promotion"
                 ))
                 .toList();
     }

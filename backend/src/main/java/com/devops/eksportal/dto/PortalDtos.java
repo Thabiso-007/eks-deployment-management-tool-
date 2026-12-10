@@ -13,7 +13,7 @@ public final class PortalDtos {
     public record EnvironmentDto(
             String slug,
             String label,
-            boolean sandboxEnvironment,
+            boolean mockEnvironment,
             String eksCluster,
             String namespace,
             String tone
@@ -129,7 +129,7 @@ public final class PortalDtos {
             String serviceName,
             String architectureType,
             String environment,
-            boolean sandboxEnvironment,
+            boolean mockEnvironment,
             boolean hasRunningImage,
             String statusMessage,
             ContainerImageEntryDto latestRunningImage,

@@ -3,10 +3,10 @@ export type ArchitectureType = 'MICROSERVICE' | 'FRONTEND' | 'MONOLITH';
 export interface EnvironmentInfo {
   slug: string;
   label: string;
-  sandboxEnvironment: boolean;
+  mockEnvironment: boolean;
   eksCluster: string;
   namespace: string;
-  tone: 'sandbox' | 'promotion';
+  tone: 'mock' | 'promotion';
 }
 
 export interface ContainerImage {
@@ -24,7 +24,7 @@ export interface ServiceDashboard {
   serviceName: string;
   architectureType: ArchitectureType;
   environment: string;
-  sandboxEnvironment: boolean;
+  mockEnvironment: boolean;
   hasRunningImage: boolean;
   statusMessage: string;
   latestRunningImage: ContainerImage | null;
