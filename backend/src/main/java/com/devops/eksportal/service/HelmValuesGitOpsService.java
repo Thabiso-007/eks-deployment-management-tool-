@@ -13,6 +13,7 @@ import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.representer.Representer;
 
 import java.util.*;
 
@@ -296,7 +297,7 @@ public class HelmValuesGitOpsService {
         loaderOptions.setMaxAliasesForCollections(200);
         options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
         options.setIndent(2);
-        return new Yaml(new SafeConstructor(loaderOptions), options);
+        return new Yaml(new SafeConstructor(loaderOptions), new Representer(options), options, loaderOptions);
     }
 
     @SuppressWarnings("unchecked")

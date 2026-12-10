@@ -114,7 +114,7 @@ public class ImageHistoryService {
         );
     }
 
-    static String tagOf(String image) {
+    public static String tagOf(String image) {
         if (image == null || image.isBlank()) {
             return "latest";
         }

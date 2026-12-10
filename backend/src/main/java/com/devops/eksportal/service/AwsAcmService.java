@@ -92,7 +92,7 @@ public class AwsAcmService {
 
         if (request.autoInjectIntoHelmValues() && request.serviceName() != null && !request.serviceName().isBlank()) {
             helmValuesGitOpsService.injectCertificateArn(
-                    request.serviceName(),
+                    helmValuesGitOpsService.requireService(request.serviceName()),
                     request.environment(),
                     certificateArn
             );
