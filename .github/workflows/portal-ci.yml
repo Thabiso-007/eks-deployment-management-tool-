@@ -58,7 +58,8 @@ jobs:
           except FileNotFoundError:
               raise SystemExit(0)
           keep = [l for l in lines if re.search(r'\[ERROR\]|Tests run:.*(Failures|Errors): [1-9]|BUILD FAILURE', l)]
-          for line in keep[:12]:
+          # GitHub caps annotations per step; keep the symbol detail lines next to their file:line
+          for line in keep[:10]:
               message = line.replace('%', '%25').replace('\r', ' ')[:900]
               print(f'::error::{message}')
           PY

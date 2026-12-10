@@ -1,6 +1,5 @@
 package com.devops.eksportal.service;
 
-import lombok.extern.slf4j.Slf4j;
 import com.devops.eksportal.model.EnvironmentName;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -14,7 +13,6 @@ import java.util.Optional;
 /**
  * Creates the ACM DNS validation CNAME in Route 53 so certificate issuance is hands-free.
  */
-@Slf4j
 @Slf4j
 @Service
 public class Route53DnsService {
