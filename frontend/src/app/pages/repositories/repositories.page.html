@@ -73,6 +73,10 @@
             <span class="field__label">Helm values path pattern *</span>
             <input class="input mono" [ngModel]="draft().helmValuesPathPattern"
                    (ngModelChange)="patch('helmValuesPathPattern', $event)" />
+            <span class="muted" style="font-size:10.5px">
+              <span class="mono">{{ '{service}' }}</span> the service name · <span class="mono">{{ '{env}' }}</span> the
+              environment slug — e.g. <span class="mono">.sub/nucleus/{{ draft().serviceName || '&lt;service&gt;' }}/charts/values-dev.yaml</span>
+            </span>
             <div class="row row--wrap" style="gap:5px;margin-top:3px">
               @for (preset of presets; track preset.pattern) {
                 <button class="preset" (click)="applyPreset(preset.pattern)">{{ preset.label }}</button>
@@ -166,7 +170,7 @@
                 </td>
                 <td>
                   <span class="mono" style="font-size:11px">{{ repo.helmValuesPathPattern }}</span>
-                  <div class="muted mono" style="font-size:10px">→ {{ resolvePreview(repo.helmValuesPathPattern, 'prod') }}</div>
+                  <div class="muted mono" style="font-size:10px">→ {{ resolvePreview(repo.helmValuesPathPattern, 'prod', repo.serviceName) }}</div>
                 </td>
                 <td class="mono muted" style="font-size:10.5px">{{ repo.imageRepository }}</td>
                 <td>{{ repo.teamOwner || '—' }}</td>

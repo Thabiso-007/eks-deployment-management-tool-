@@ -83,7 +83,7 @@ public class ImageRollbackService {
                 previousTag,
                 request.targetImageTag(),
                 commitSha,
-                gitOps.resolveValuesPath(repo.getHelmValuesPathPattern(), environment),
+                gitOps.resolveValuesPath(repo, environment),
                 syncStatus,
                 Instant.now()
         );

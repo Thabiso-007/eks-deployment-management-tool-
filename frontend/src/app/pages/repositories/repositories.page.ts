@@ -25,10 +25,10 @@ interface RepoDraft {
 const DEFAULT_REGISTRY_HOST = 'jfrog.example.com/docker-local';
 
 const PRESETS = [
-  { label: 'microservice · helm/', pattern: 'helm/values-{env}.yaml' },
+  { label: 'microservice · .sub/nucleus', pattern: '.sub/nucleus/{service}/charts/values-{env}.yaml' },
+  { label: 'chart folder · charts/', pattern: 'charts/{service}/values-{env}.yaml' },
   { label: 'frontend · deploy/helm/', pattern: 'deploy/helm/values-{env}.yaml' },
   { label: 'monolith · deploy/legacy/', pattern: 'deploy/legacy/values-{env}.yaml' },
-  { label: 'chart folder', pattern: 'charts/{service}/values-{env}.yaml' },
 ];
 
 @Component({
@@ -54,7 +54,7 @@ export class RepositoriesPage {
     architectureType: 'MICROSERVICE',
     githubRepoUrl: '',
     defaultBranch: 'main',
-    helmValuesPathPattern: 'helm/values-{env}.yaml',
+    helmValuesPathPattern: '.sub/nucleus/{service}/charts/values-{env}.yaml',
     imageRepository: '',
     teamOwner: '',
     servicePort: 8080,
@@ -92,8 +92,12 @@ export class RepositoriesPage {
     this.patch('helmValuesPathPattern', pattern);
   }
 
-  protected resolvePreview(pattern: string, env: string): string {
-    return (pattern || '').replaceAll('{env}', env).replaceAll('{environment}', env);
+  protected resolvePreview(pattern: string, env: string, service = this.draft().serviceName): string {
+    const serviceName = (service || '<service>').trim();
+    return (pattern || '')
+      .replaceAll('{service}', serviceName)
+      .replaceAll('{env}', env)
+      .replaceAll('{environment}', env);
   }
 
   protected submit(): void {
