@@ -96,7 +96,8 @@ public class ImageHistoryService {
         return images.isEmpty() ? null : images.getFirst();
     }
 
-    public boolean containsTag(List<ContainerImageEntryDto> images, String tag) {
+    /** Pure predicate over the EKS-derived history; no state, so the rollback guard cannot drift. */
+    public static boolean containsTag(List<ContainerImageEntryDto> images, String tag) {
         return images.stream().anyMatch(image -> image.tag().equals(tag));
     }
 

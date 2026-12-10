@@ -51,7 +51,7 @@ public class ImageRollbackService {
             throw new IllegalArgumentException("EKS reports no deployment history for '" + repo.getServiceName()
                     + "' in " + environment.getSlug() + " — deploy it once before rolling back.");
         }
-        if (!imageHistoryService.containsTag(clusterImages, request.targetImageTag())) {
+        if (!ImageHistoryService.containsTag(clusterImages, request.targetImageTag())) {
             throw new IllegalArgumentException(
                     "Image tag '" + request.targetImageTag() + "' never ran in " + environment.getSlug()
                             + ". Pick one of the " + clusterImages.size() + " images EKS reports for this environment.");
