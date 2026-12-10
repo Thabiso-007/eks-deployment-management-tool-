@@ -2,6 +2,7 @@ package com.devops.eksportal.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -14,6 +15,7 @@ import java.util.List;
  * GitHub Actions read model: the latest workflow run for a repository, used to prove which
  * commit produced the image currently referenced by the Helm values.
  */
+@Slf4j
 @Service
 public class GitHubActionsService {
 
@@ -37,10 +39,11 @@ public class GitHubActionsService {
 
             JsonNode runs = objectMapper.readTree(body).path("workflow_runs");
             if (!runs.isArray() || runs.isEmpty()) {
+                log.debug("No GitHub Actions runs for {}/{} branch={}", owner, repo, branch);
                 return empty();
             }
             JsonNode run = runs.get(0);
-            return new LatestRun(
+            LatestRun latest = new LatestRun(
                     run.path("name").asText("workflow"),
                     run.path("head_branch").asText(branch),
                     run.path("head_sha").asText(""),
@@ -49,7 +52,12 @@ public class GitHubActionsService {
                     Instant.parse(run.path("updated_at").asText(Instant.now().toString())),
                     run.path("html_url").asText("")
             );
+            log.debug("GitHub Actions run {}/{} branch={} workflow={} status={} conclusion={} sha={}",
+                    owner, repo, branch, latest.workflowName(), latest.status(), latest.conclusion(),
+                    latest.commitSha());
+            return latest;
         } catch (Exception ex) {
+            log.warn("GitHub Actions lookup failed {}/{} branch={}: {}", owner, repo, branch, ex.getMessage());
             return empty();
         }
     }

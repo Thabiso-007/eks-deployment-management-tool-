@@ -3,8 +3,7 @@ package com.devops.eksportal.service;
 import com.devops.eksportal.dto.PortalDtos.AcmCertificateDto;
 import com.devops.eksportal.dto.PortalDtos.AcmCertificateRequest;
 import com.devops.eksportal.dto.PortalDtos.AcmDnsValidationRecord;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.acm.AcmClient;
 import software.amazon.awssdk.services.acm.model.*;
@@ -17,10 +16,9 @@ import java.util.UUID;
  * Integrates with AWS Certificate Manager (ACM) using AWS SDK for Java v2
  * to request DNS-validated TLS certificates for AWS ALB Ingress Controllers on EKS.
  */
+@Slf4j
 @Service
 public class AwsAcmService {
-
-    private static final Logger log = LoggerFactory.getLogger(AwsAcmService.class);
 
     private final AcmClient acmClient;
     private final HelmValuesGitOpsService helmValuesGitOpsService;

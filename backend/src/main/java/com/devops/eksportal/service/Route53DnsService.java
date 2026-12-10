@@ -1,5 +1,6 @@
 package com.devops.eksportal.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.route53.Route53Client;
 import software.amazon.awssdk.services.route53.model.*;
@@ -11,6 +12,7 @@ import java.util.Optional;
 /**
  * Creates the ACM DNS validation CNAME in Route 53 so certificate issuance is hands-free.
  */
+@Slf4j
 @Service
 public class Route53DnsService {
 
@@ -29,6 +31,7 @@ public class Route53DnsService {
                 .max(Comparator.comparingInt(zone -> zone.name().length()));
 
         if (match.isEmpty()) {
+            log.warn("No Route 53 hosted zone matches {} — create the ACM validation CNAME manually", recordName);
             return "NO_HOSTED_ZONE";
         }
 
@@ -51,8 +54,10 @@ public class Route53DnsService {
                     .hostedZoneId(zone.id())
                     .changeBatch(batch)
                     .build());
+            log.info("Route 53 CNAME upserted {} -> {} in zone {}", normalized, normalize(recordValue), zone.name());
             return "CREATED_IN_" + zone.name();
         } catch (Exception ex) {
+            log.warn("Route 53 upsert failed for {} in zone {}: {}", recordName, zone.name(), ex.getMessage());
             return "FAILED: " + ex.getMessage();
         }
     }

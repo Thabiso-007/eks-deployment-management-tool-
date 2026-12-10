@@ -1,5 +1,6 @@
 package com.devops.eksportal.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.eks.EksClient;
 import software.amazon.awssdk.services.eks.model.Cluster;
@@ -12,6 +13,7 @@ import java.util.List;
  * AWS EKS API integration: inventory of clusters the portal can target, with the Kubernetes
  * version and status so developers can see which environment maps to which control plane.
  */
+@Slf4j
 @Service
 public class EksClusterService {
 
@@ -29,6 +31,7 @@ public class EksClusterService {
         for (String name : eksClient.listClusters().clusters()) {
             Cluster cluster = eksClient.describeCluster(
                     DescribeClusterRequest.builder().name(name).build()).cluster();
+            log.debug("EKS cluster name={} version={} status={}", name, cluster.version(), cluster.statusAsString());
             result.add(new ClusterInfo(
                     cluster.name(),
                     cluster.version(),
@@ -38,6 +41,7 @@ public class EksClusterService {
                     cluster.platformVersion()
             ));
         }
+        log.debug("EKS cluster inventory size={}", result.size());
         return result;
     }
 }

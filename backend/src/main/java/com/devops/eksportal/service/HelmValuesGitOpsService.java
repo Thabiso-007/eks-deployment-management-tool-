@@ -6,8 +6,7 @@ import com.devops.eksportal.dto.PortalDtos.HelmValuesInspectDto;
 import com.devops.eksportal.model.EnvironmentName;
 import com.devops.eksportal.model.RegisteredRepository;
 import com.devops.eksportal.repository.RegisteredRepositoryDao;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.yaml.snakeyaml.DumperOptions;
@@ -22,10 +21,9 @@ import java.util.*;
  * registered service, mutates image / ingress / ACM certificate sections and pushes
  * the change back to GitHub so ArgoCD can sync it to the target EKS environment.
  */
+@Slf4j
 @Service
 public class HelmValuesGitOpsService {
-
-    private static final Logger log = LoggerFactory.getLogger(HelmValuesGitOpsService.class);
 
     private static final String ALB_INGRESS_CLASS = "alb";
     private static final String DEFAULT_SSL_POLICY = "ELBSecurityPolicy-TLS13-1-2-2021-06";

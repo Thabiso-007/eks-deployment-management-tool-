@@ -13,6 +13,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class AuditLog {
 
+    // Deliberately hand-named: every audit line must land on the "AUDIT" logger configured in
+    // application.yml, which Lombok's @Slf4j (class name) cannot express.
     private static final Logger audit = LoggerFactory.getLogger("AUDIT");
 
     public void repositoryRegistered(String service, String type, String repoUrl, String valuesPattern) {
