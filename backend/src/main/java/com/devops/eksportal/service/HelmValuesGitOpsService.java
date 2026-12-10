@@ -331,7 +331,7 @@ public class HelmValuesGitOpsService {
                 ALB_INGRESS_CLASS,
                 host,
                 requestPath,
-                "k8s-" + repo.getServiceName().replace('-', '') + "-" + environment.getSlug() + "-1234567890."
+                "k8s-" + repo.getServiceName().replace("-", "") + "-" + environment.getSlug() + "-1234567890."
                         + environment.getEksCluster().replace("_", "-") + ".elb.amazonaws.com",
                 scheme,
                 targetType,
