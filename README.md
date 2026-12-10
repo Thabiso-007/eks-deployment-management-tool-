@@ -25,7 +25,7 @@ single source of truth.
 | **ACM certificates** | Ingress & TLS, Service detail | Requests DNS-validated certificates, shows the CNAME validation records, injects the ARN into the ingress values |
 | **Register repositories** | Repositories | Microservices, Angular frontends **and monoliths** — configurable GitHub URL + `values-{env}.yaml` path pattern |
 | **Actuator health per ingress** | Ingress & TLS, Service detail | Probes `/actuator/health` (liveness/readiness presets) in-cluster and writes the same path + thresholds into the ALB target-group annotations |
-| **Environments** | Top bar / Environments | `dev`, `dev-1`, `dev-2`, `dev-3` (sandbox) · `sit`, `uat`, `hotfix`, `prod` (promotion) |
+| **Environments** | Top bar / Environments | `dev`, `dev-1`, `dev-2`, `dev-3` (mock) · `sit`, `uat`, `hotfix`, `prod` (promotion) |
 | **Delivery board** | Delivery | GitHub Actions workflow runs + ArgoCD sync/health per application |
 | **API reference** | Sidebar → API reference | Generated OpenAPI 3 spec and interactive Swagger UI (springdoc) |
 
@@ -33,10 +33,10 @@ single source of truth.
 
 | Environment | Kind | EKS cluster | Namespace | Values file |
 |---|---|---|---|---|
-| dev | sandbox | `eks-dev-sandbox` | `dev-ns` | `values-dev.yaml` |
-| dev-1 | sandbox | `eks-dev-sandbox` | `dev-1-ns` | `values-dev-1.yaml` |
-| dev-2 | sandbox | `eks-dev-sandbox` | `dev-2-ns` | `values-dev-2.yaml` |
-| dev-3 | sandbox | `eks-dev-sandbox` | `dev-3-ns` | `values-dev-3.yaml` |
+| dev | mock | `eks-dev-sandbox` | `dev-ns` | `values-dev.yaml` |
+| dev-1 | mock | `eks-dev-sandbox` | `dev-1-ns` | `values-dev-1.yaml` |
+| dev-2 | mock | `eks-dev-sandbox` | `dev-2-ns` | `values-dev-2.yaml` |
+| dev-3 | mock | `eks-dev-sandbox` | `dev-3-ns` | `values-dev-3.yaml` |
 | sit | promotion | `eks-nonprod-cluster` | `sit-ns` | `values-sit.yaml` |
 | uat | promotion | `eks-nonprod-cluster` | `uat-ns` | `values-uat.yaml` |
 | hotfix | promotion | `eks-preprod-cluster` | `hotfix-ns` | `values-hotfix.yaml` |
@@ -487,7 +487,8 @@ deploy/argocd/               ArgoCD Application
 ## 11. Design notes
 
 - **Red & white brand:** `--red-600 #d0021b` for primary actions and environment emphasis, white surfaces, ink
-  greys for data density. Sandbox environments use red dots/pills, promotion environments solid dark pills.
+  greys for data density. Mock environments (dev, dev-1, dev-2, dev-3) use red dots/pills, promotion
+  environments solid dark pills.
 - **Density matters for DevOps:** tabular numerals, monospaced tags/ARNs/paths, 12–13 px body text, compact rows.
 - **Explicit empty states:** a missing image is never hidden — it renders as a dashed empty timeline slot plus a
   “no image deployed” callout.

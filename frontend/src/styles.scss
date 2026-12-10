@@ -317,7 +317,7 @@ button { font-family: inherit; }
 .env-pill:hover { border-color: var(--red-300); color: var(--red-700); }
 .env-pill--active { background: var(--ink-900); border-color: var(--ink-900); color: #fff; }
 .env-pill--active .dot { background: #ff5d68; box-shadow: 0 0 0 3px rgba(255, 93, 104, 0.25); }
-.env-pill--sandbox .dot { background: var(--red-400); }
+.env-pill--mock .dot { background: var(--red-400); }
 .env-pill__divider { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
 
 /* ---------- code / yaml ---------- */

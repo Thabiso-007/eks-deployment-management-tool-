@@ -87,9 +87,9 @@
       </button>
 
       <div class="env-switch" role="group" aria-label="Environment selector">
-        @for (env of store.sandboxEnvironments(); track env.slug) {
+        @for (env of store.mockEnvironments(); track env.slug) {
           <button
-            class="env-pill env-pill--sandbox"
+            class="env-pill env-pill--mock"
             [class.env-pill--active]="store.selected() === env.slug"
             (click)="selectEnvironment(env.slug)"
             [title]="env.eksCluster + ' · ' + env.namespace"

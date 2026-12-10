@@ -1,7 +1,7 @@
 <section class="page">
   <header class="page-head">
     <div class="page-head__text">
-      <span class="eyebrow">4 sandbox + 4 promotion environments</span>
+      <span class="eyebrow">4 mock + 4 promotion environments</span>
       <h1 class="page-title">Environments</h1>
       <p class="page-sub">
         Each environment maps to an EKS cluster, a namespace and its own Helm values file. Switch environment from the
@@ -32,12 +32,12 @@
   </div>
 
   <div class="section-head">
-    <h2 class="section-title">Sandbox environments</h2>
-    <span class="chip chip--red">dev clusters · safe to break</span>
+    <h2 class="section-title">Mock environments</h2>
+    <span class="chip chip--red">where developers mock · safe to break</span>
   </div>
 
   <div class="grid env-grid">
-    @for (env of store.sandboxEnvironments(); track env.slug) {
+    @for (env of store.mockEnvironments(); track env.slug) {
       <article class="card env-card" [class.env-card--active]="store.selected() === env.slug">
         <header class="env-card__head">
           <div class="row" style="gap:8px">

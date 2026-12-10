@@ -135,7 +135,7 @@ function dashboard(r, env) {
     serviceName: r.serviceName,
     architectureType: r.architectureType,
     environment: env,
-    sandboxEnvironment: MOCK_ENVS.includes(env),
+    mockEnvironment: MOCK_ENVS.includes(env),
     hasRunningImage: Boolean(running),
     statusMessage: running
       ? `Running ${running.tag} · deployed via ArgoCD`
@@ -308,7 +308,7 @@ ALL_ENVS.forEach((env) => {
 });
 
 
-/* ---------- API reference (sandbox) ---------- */
+/* ---------- API reference (preview harness) ---------- */
 const API_ROUTES = [
   ['GET', '/api/portal/config', 'Portal mode, region and default cluster', 'Portal'],
   ['GET', '/api/environments', 'Eight environments with cluster and namespace', 'Environments'],
@@ -481,7 +481,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, {
         openapi: '3.0.1',
         info: {
-          title: 'EKS Deployment Management Portal API (sandbox)',
+          title: 'EKS Deployment Management Portal API (preview harness)',
           version: '1.0.0',
           description: 'Mock of the Spring Boot contract. The real service generates this document from annotations.',
         },
@@ -516,10 +516,10 @@ const server = http.createServer(async (req, res) => {
         ALL_ENVS.map((slug) => ({
           slug,
           label: slug.toUpperCase(),
-          sandboxEnvironment: MOCK_ENVS.includes(slug),
+          mockEnvironment: MOCK_ENVS.includes(slug),
           eksCluster: CLUSTERS[slug][0],
           namespace: CLUSTERS[slug][1],
-          tone: MOCK_ENVS.includes(slug) ? 'sandbox' : 'promotion',
+          tone: MOCK_ENVS.includes(slug) ? 'mock' : 'promotion',
         })),
       );
     }

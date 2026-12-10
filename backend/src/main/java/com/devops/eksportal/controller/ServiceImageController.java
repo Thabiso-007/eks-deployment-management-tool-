@@ -115,7 +115,7 @@ public class ServiceImageController {
                 repo.getServiceName(),
                 repo.getArchitectureType().name(),
                 env.getSlug(),
-                env.isSandboxEnvironment(),
+                env.isMockEnvironment(),
                 live.found(),
                 live.found() && runningTag != null
                         ? "Running " + runningTag + " in " + env.getDefaultNamespace()

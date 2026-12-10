@@ -11,13 +11,13 @@ public enum EnvironmentName {
     PROD("prod", false, "eks-prod-cluster", "prod-ns");
 
     private final String slug;
-    private final boolean sandboxEnvironment;
+    private final boolean mockEnvironment;
     private final String eksCluster;
     private final String defaultNamespace;
 
-    EnvironmentName(String slug, boolean sandboxEnvironment, String eksCluster, String defaultNamespace) {
+    EnvironmentName(String slug, boolean mockEnvironment, String eksCluster, String defaultNamespace) {
         this.slug = slug;
-        this.sandboxEnvironment = sandboxEnvironment;
+        this.mockEnvironment = mockEnvironment;
         this.eksCluster = eksCluster;
         this.defaultNamespace = defaultNamespace;
     }
@@ -26,9 +26,13 @@ public enum EnvironmentName {
         return slug;
     }
 
-    /** True for the four dev sandbox environments on {@code eks-dev-sandbox}. */
-    public boolean isSandboxEnvironment() {
-        return sandboxEnvironment;
+    /**
+     * True for dev, dev-1, dev-2 and dev-3 — the four environments on {@code eks-dev-sandbox} where
+     * developers do all their mocking. This is an environment category, not simulated data: the
+     * portal reads these namespaces exactly like the promotion ones.
+     */
+    public boolean isMockEnvironment() {
+        return mockEnvironment;
     }
 
     public String getEksCluster() {
