@@ -51,7 +51,10 @@
           <span class="request-card__mark"><app-icon name="lock" [size]="14" /></span>
           <div class="stack" style="gap:1px">
             <span class="card__title">Request an ACM certificate</span>
-            <span class="muted" style="font-size:11.5px">DNS validated · region {{ 'af-south-1' }}</span>
+            <span class="muted" style="font-size:11.5px">
+              DNS validated · {{ store.current().awsAccountLabel }} account
+              ({{ store.current().awsAccountId || 'portal' }}) · {{ store.current().awsRegion || 'af-south-1' }}
+            </span>
           </div>
         </div>
         <button class="btn btn--ghost btn--sm" (click)="requestOpen.set(false)"><app-icon name="close" [size]="14" /></button>
@@ -181,6 +184,7 @@
     <article class="card">
       <div class="card__head">
         <span class="card__title">ACM certificates</span>
+        <span class="chip chip--outline">{{ store.current().awsAccountLabel }} · {{ store.current().awsAccountId || 'portal' }}</span>
         <span class="chip chip--outline">{{ certificates().length }}</span>
       </div>
       @if (certificates().length === 0) {
@@ -188,7 +192,10 @@
           <div class="empty">
             <app-icon name="lock" [size]="20" />
             <span class="empty__title">No certificates in {{ store.current().label }}</span>
-            <span class="empty__hint">Request a DNS-validated certificate to terminate TLS on the ALB.</span>
+            <span class="empty__hint">
+              Request a DNS-validated certificate in the {{ store.current().awsAccountLabel }} AWS account
+              ({{ store.current().awsAccountId || 'portal' }}) to terminate TLS on the ALB.
+            </span>
           </div>
         </div>
       } @else {
@@ -213,6 +220,12 @@
                   <div class="stack" style="gap:2px">
                     <span class="eyebrow">ARN</span>
                     <span class="mono" style="font-size:10.5px;word-break:break-all">{{ cert.certificateArn }}</span>
+                  </div>
+                  <div class="stack" style="gap:2px">
+                    <span class="eyebrow">AWS account</span>
+                    <span class="mono" style="font-size:10.5px">
+                      {{ store.current().awsAccountLabel }} · {{ cert.awsAccountId || store.current().awsAccountId || 'portal account' }}
+                    </span>
                   </div>
                   @if (cert.inUseByAlb) {
                     <div class="stack" style="gap:2px">

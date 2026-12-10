@@ -51,6 +51,10 @@
         <dl class="env-card__meta">
           <div><dt>Cluster</dt><dd class="mono">{{ env.eksCluster }}</dd></div>
           <div><dt>Namespace</dt><dd class="mono">{{ env.namespace }}</dd></div>
+          <div>
+            <dt>AWS account</dt>
+            <dd class="mono">{{ env.awsAccountLabel }} · {{ env.awsAccountId || 'portal' }}</dd>
+          </div>
         </dl>
         <div class="env-card__stats">
           <div class="stat">
@@ -102,6 +106,10 @@
         <dl class="env-card__meta">
           <div><dt>Cluster</dt><dd class="mono">{{ env.eksCluster }}</dd></div>
           <div><dt>Namespace</dt><dd class="mono">{{ env.namespace }}</dd></div>
+          <div>
+            <dt>AWS account</dt>
+            <dd class="mono">{{ env.awsAccountLabel }} · {{ env.awsAccountId || 'portal' }}</dd>
+          </div>
         </dl>
         <div class="env-card__stats">
           <div class="stat">
@@ -146,11 +154,15 @@
     } @else {
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>Cluster</th><th>Kubernetes</th><th>Status</th><th>Endpoint</th><th>Environments</th></tr></thead>
+          <thead><tr><th>Cluster</th><th>AWS account</th><th>Kubernetes</th><th>Status</th><th>Endpoint</th><th>Environments</th></tr></thead>
           <tbody>
             @for (cluster of clusters(); track cluster.name) {
               <tr>
                 <td class="mono strong">{{ cluster.name }}</td>
+                <td>
+                  <span class="chip chip--outline">{{ cluster.awsAccountLabel }}</span>
+                  <span class="mono muted" style="font-size:10.5px">{{ cluster.awsAccountId }}</span>
+                </td>
                 <td><span class="chip chip--outline">v{{ cluster.version }}</span></td>
                 <td><app-status-pill [label]="cluster.status" [tone]="cluster.status === 'ACTIVE' ? 'ok' : 'warn'" /></td>
                 <td class="mono muted" style="font-size:10.5px;word-break:break-all">{{ cluster.endpoint }}</td>
@@ -169,11 +181,13 @@
     <div class="card__body row--wrap row" style="gap:16px">
       <span class="config-note__icon"><app-icon name="terminal" [size]="15" /></span>
       <div class="stack" style="gap:2px;flex:1;min-width:260px">
-        <strong style="font-size:12.5px">Environment catalogue is code, not configuration drift</strong>
+        <strong style="font-size:12.5px">Two AWS accounts, one values contract</strong>
         <span class="muted" style="font-size:11.5px">
-          dev · dev-1 · dev-2 · dev-3 map to <span class="mono">eks-dev-sandbox</span>; sit/uat to
-          <span class="mono">eks-nonprod-cluster</span>; hotfix and prod each have dedicated clusters.
-          Add an environment in <span class="mono">EnvironmentName.java</span> and it appears here.
+          dev · dev-1 · dev-2 · dev-3 · sit · uat · hotfix run in the <span class="mono">nonprod</span> AWS account
+          (<span class="mono">eks-dev-sandbox</span>, <span class="mono">eks-nonprod-cluster</span>,
+          <span class="mono">eks-preprod-cluster</span>); prod runs in its own account on
+          <span class="mono">eks-prod-cluster</span>. Certificates, Route 53 zones and clusters are read from the
+          environment's own account — the portal assumes that account's role.
         </span>
       </div>
       <span class="chip chip--outline">af-south-1</span>

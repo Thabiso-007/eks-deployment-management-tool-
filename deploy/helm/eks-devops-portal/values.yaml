@@ -16,6 +16,15 @@ backend:
     limits: { cpu: 1000m, memory: 1Gi }
   env:
     AWS_REGION: af-south-1
+    # AWS account topology. dev, dev-1, dev-2, dev-3, sit, uat and hotfix share the non-production
+    # account; production has its own. The portal runs in the platform account and assumes the
+    # role below in each target account (IRSA for its own account). Leave a role ARN empty to use
+    # the portal's own credentials for that account.
+    AWS_ACCOUNT_ID: ""
+    AWS_NONPROD_ACCOUNT_ID: ""
+    AWS_NONPROD_ROLE_ARN: ""
+    AWS_PROD_ACCOUNT_ID: ""
+    AWS_PROD_ROLE_ARN: ""
     # In the cluster the pod service account (IRSA) talks to Kubernetes.
     # Locally, leave this "false" and set EKS_KUBECONFIG_PATH to a kubeconfig file.
     EKS_IN_CLUSTER: "true"

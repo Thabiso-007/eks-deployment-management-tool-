@@ -6,41 +6,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.acm.AcmClient;
-import software.amazon.awssdk.services.eks.EksClient;
-import software.amazon.awssdk.services.route53.Route53Client;
 
 @Configuration
 public class CloudClientsConfig {
 
-    @Value("${devops.aws.region:af-south-1}")
-    private String awsRegion;
-
-    @Bean
-    public AcmClient acmClient() {
-        return AcmClient.builder()
-                .region(Region.of(awsRegion))
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .build();
-    }
-
-    @Bean
-    public EksClient eksClient() {
-        return EksClient.builder()
-                .region(Region.of(awsRegion))
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .build();
-    }
-
-    @Bean
-    public Route53Client route53Client() {
-        return Route53Client.builder()
-                .region(Region.AWS_GLOBAL)
-                .credentialsProvider(DefaultCredentialsProvider.create())
-                .build();
-    }
+    // AWS clients are account-scoped and therefore created by AwsClientFactory, which assumes the
+    // role of the environment's account (non-production vs production).
 
     @Bean
     public RestClient githubRestClient(

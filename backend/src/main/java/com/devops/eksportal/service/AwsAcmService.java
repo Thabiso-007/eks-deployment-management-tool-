@@ -21,22 +21,32 @@ import java.util.UUID;
 @Service
 public class AwsAcmService {
 
-    private final AcmClient acmClient;
+    private final AwsClientFactory awsClients;
     private final HelmValuesGitOpsService helmValuesGitOpsService;
     private final Route53DnsService route53DnsService;
     private final AuditLog audit;
 
-    public AwsAcmService(AcmClient acmClient,
+    public AwsAcmService(AwsClientFactory awsClients,
                          HelmValuesGitOpsService helmValuesGitOpsService,
                          Route53DnsService route53DnsService,
                          AuditLog audit) {
-        this.acmClient = acmClient;
+        this.awsClients = awsClients;
         this.helmValuesGitOpsService = helmValuesGitOpsService;
         this.route53DnsService = route53DnsService;
         this.audit = audit;
     }
 
+    /**
+     * Certificates are per AWS account, so the environment decides which account is queried: dev,
+     * dev-1, dev-2, dev-3, sit, uat and hotfix read the non-production account, prod reads its own.
+     */
     public List<AcmCertificateDto> listCertificatesForEnvironment(String envSlug) {
+        EnvironmentName environment = EnvironmentName.fromSlug(envSlug);
+        AwsAccountCatalog.AwsTarget target = awsClients.target(environment);
+        AcmClient acmClient = awsClients.acm(environment);
+        log.info("Listing ACM certificates env={} account={} region={}",
+                environment.getSlug(), target.label(), target.region());
+
         ListCertificatesResponse listResponse = acmClient.listCertificates(
                 ListCertificatesRequest.builder()
                         .certificateStatuses(
@@ -55,12 +65,16 @@ public class AwsAcmService {
                             .build()
             );
             CertificateDetail cert = detailRes.certificate();
-            results.add(mapToDto(cert, envSlug));
+            results.add(mapToDto(cert, envSlug, target.accountId()));
         }
         return results;
     }
 
     public AcmCertificateDto requestCertificate(AcmCertificateRequest request) {
+        EnvironmentName environment = EnvironmentName.fromSlug(request.environment());
+        AwsAccountCatalog.AwsTarget target = awsClients.target(environment);
+        AcmClient acmClient = awsClients.acm(environment);
+
         RequestCertificateRequest.Builder builder = RequestCertificateRequest.builder()
                 .domainName(request.domainName())
                 .validationMethod(ValidationMethod.DNS)
@@ -79,16 +93,16 @@ public class AwsAcmService {
 
         RequestCertificateResponse response = acmClient.requestCertificate(builder.build());
         String certificateArn = response.certificateArn();
-        log.info("ACM certificate requested domain={} env={} arn={} sans={}",
-                request.domainName(), request.environment(), certificateArn,
-                request.subjectAlternativeNames());
+        log.info("ACM certificate requested domain={} env={} account={} region={} arn={} sans={}",
+                request.domainName(), environment.getSlug(), target.label(), target.region(),
+                certificateArn, request.subjectAlternativeNames());
 
         DescribeCertificateResponse detailRes = acmClient.describeCertificate(
                 DescribeCertificateRequest.builder().certificateArn(certificateArn).build()
         );
 
         if (request.createRoute53ValidationRecords()) {
-            createDnsValidationRecords(detailRes.certificate());
+            createDnsValidationRecords(detailRes.certificate(), environment);
         }
 
         if (request.autoInjectIntoHelmValues() && request.serviceName() != null && !request.serviceName().isBlank()) {
@@ -102,10 +116,14 @@ public class AwsAcmService {
         audit.certificateRequested(request.domainName(), request.environment(), certificateArn,
                 request.createRoute53ValidationRecords());
 
-        return mapToDto(detailRes.certificate(), request.environment());
+        return mapToDto(detailRes.certificate(), environment.getSlug(), target.accountId());
     }
 
-    private void createDnsValidationRecords(CertificateDetail certificate) {
+    /**
+     * The validation CNAME must live in the same account as the certificate, otherwise ACM can never
+     * see it. A missing hosted zone is logged with the record so it can be created by hand.
+     */
+    private void createDnsValidationRecords(CertificateDetail certificate, EnvironmentName environment) {
         if (certificate.domainValidationOptions() == null) {
             return;
         }
@@ -115,7 +133,7 @@ public class AwsAcmService {
                 continue;
             }
             try {
-                String result = route53DnsService.upsertValidationRecord(record.name(), record.value());
+                String result = route53DnsService.upsertValidationRecord(environment, record.name(), record.value());
                 log.info("Route 53 validation record {} -> {}", record.name(), result);
             } catch (Exception ex) {
                 log.warn("Route 53 validation record could not be created for {}: {}", record.name(), ex.getMessage());
@@ -124,7 +142,7 @@ public class AwsAcmService {
         }
     }
 
-    private AcmCertificateDto mapToDto(CertificateDetail cert, String envSlug) {
+    private AcmCertificateDto mapToDto(CertificateDetail cert, String envSlug, String awsAccountId) {
         List<AcmDnsValidationRecord> dnsRecords = new ArrayList<>();
         if (cert.domainValidationOptions() != null) {
             for (DomainValidation dv : cert.domainValidationOptions()) {
@@ -152,6 +170,7 @@ public class AwsAcmService {
                 inUseAlb,
                 cert.issuedAt(),
                 cert.notAfter(),
+                awsAccountId,
                 dnsRecords
         );
     }

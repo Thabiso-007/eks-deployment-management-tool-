@@ -28,6 +28,12 @@ const CLUSTERS = {
   prod: ['eks-prod-cluster', 'prod-ns'],
 };
 
+const AWS_ACCOUNTS = {
+  nonprod: { id: '222222222222', label: 'nonprod', region: 'af-south-1' },
+  prod: { id: '333333333333', label: 'prod', region: 'af-south-1' },
+};
+const accountFor = (env) => (env === 'prod' ? AWS_ACCOUNTS.prod : AWS_ACCOUNTS.nonprod);
+
 const TAG_CATALOG = {
   'payments-api': ['2.14.3', '2.14.2', '2.13.9', '2.13.5', '2.12.0'],
   'customer-portal': ['5.2.0', '5.1.4', '5.1.2', '5.0.9', '5.0.1'],
@@ -53,6 +59,20 @@ const repositories = [
   repo('reporting-batch', 'MONOLITH', 'deploy/legacy/values-{env}.yaml', 'data-platform', 8081),
   repo('loyalty-api', 'MICROSERVICE', '.sub/nucleus/{service}/charts/values-{env}.yaml', 'rewards-squad', 8080),
 ];
+
+function cluster(name, version, endpoint, platformVersion, accountName) {
+  const account = AWS_ACCOUNTS[accountName];
+  return {
+    name,
+    version,
+    status: 'ACTIVE',
+    endpoint,
+    arn: `arn:aws:eks:${account.region}:${account.id}:cluster/${name}`,
+    platformVersion,
+    awsAccountId: account.id,
+    awsAccountLabel: account.label,
+  };
+}
 
 function repo(serviceName, architectureType, pattern, team, port) {
   return {
@@ -172,6 +192,7 @@ function cert(arn, domain, sans, status, env, alb, days) {
     inUseByAlb: alb,
     issuedAt: hoursAgo(24 * 200),
     notAfter: daysFromNow(days),
+    awsAccountId: accountFor(env).id,
     dnsValidationRecords: records,
   };
 }
@@ -513,14 +534,20 @@ const server = http.createServer(async (req, res) => {
       return json(
         res,
         200,
-        ALL_ENVS.map((slug) => ({
-          slug,
-          label: slug.toUpperCase(),
-          mockEnvironment: MOCK_ENVS.includes(slug),
-          eksCluster: CLUSTERS[slug][0],
-          namespace: CLUSTERS[slug][1],
-          tone: MOCK_ENVS.includes(slug) ? 'mock' : 'promotion',
-        })),
+        ALL_ENVS.map((slug) => {
+          const account = accountFor(slug);
+          return {
+            slug,
+            label: slug.toUpperCase(),
+            mockEnvironment: MOCK_ENVS.includes(slug),
+            eksCluster: CLUSTERS[slug][0],
+            namespace: CLUSTERS[slug][1],
+            tone: MOCK_ENVS.includes(slug) ? 'mock' : 'promotion',
+            awsAccountId: account.id,
+            awsAccountLabel: account.label,
+            awsRegion: account.region,
+          };
+        }),
       );
     }
 
@@ -695,6 +722,7 @@ const server = http.createServer(async (req, res) => {
         inUseByAlb: null,
         issuedAt: null,
         notAfter: daysFromNow(365),
+        awsAccountId: accountFor(body.environment).id,
         dnsValidationRecords: [
           {
             domainName: body.domainName,
@@ -712,10 +740,10 @@ const server = http.createServer(async (req, res) => {
 
     if (path === '/api/eks/clusters') {
       return json(res, 200, [
-        { name: 'eks-dev-sandbox', version: '1.31', status: 'ACTIVE', endpoint: 'https://B1C2D3E4F5.gr7.af-south-1.eks.amazonaws.com', arn: 'arn:aws:eks:af-south-1:114997845236:cluster/eks-dev-sandbox', platformVersion: 'eks.12' },
-        { name: 'eks-nonprod-cluster', version: '1.30', status: 'ACTIVE', endpoint: 'https://A9B8C7D6E5.gr7.af-south-1.eks.amazonaws.com', arn: 'arn:aws:eks:af-south-1:114997845236:cluster/eks-nonprod-cluster', platformVersion: 'eks.11' },
-        { name: 'eks-preprod-cluster', version: '1.30', status: 'ACTIVE', endpoint: 'https://F1E2D3C4B5.gr7.af-south-1.eks.amazonaws.com', arn: 'arn:aws:eks:af-south-1:114997845236:cluster/eks-preprod-cluster', platformVersion: 'eks.11' },
-        { name: 'eks-prod-cluster', version: '1.29', status: 'ACTIVE', endpoint: 'https://Z9Y8X7W6V5.gr7.af-south-1.eks.amazonaws.com', arn: 'arn:aws:eks:af-south-1:114997845236:cluster/eks-prod-cluster', platformVersion: 'eks.10' },
+        cluster('eks-dev-sandbox', '1.31', 'https://B1C2D3E4F5.gr7.af-south-1.eks.amazonaws.com', 'eks.12', 'nonprod'),
+        cluster('eks-nonprod-cluster', '1.30', 'https://A9B8C7D6E5.gr7.af-south-1.eks.amazonaws.com', 'eks.11', 'nonprod'),
+        cluster('eks-preprod-cluster', '1.30', 'https://F1E2D3C4B5.gr7.af-south-1.eks.amazonaws.com', 'eks.11', 'nonprod'),
+        cluster('eks-prod-cluster', '1.29', 'https://Z9Y8X7W6V5.gr7.af-south-1.eks.amazonaws.com', 'eks.10', 'prod'),
       ]);
     }
 
