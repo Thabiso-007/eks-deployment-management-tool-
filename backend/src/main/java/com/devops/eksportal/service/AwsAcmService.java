@@ -3,6 +3,7 @@ package com.devops.eksportal.service;
 import com.devops.eksportal.dto.PortalDtos.AcmCertificateDto;
 import com.devops.eksportal.dto.PortalDtos.AcmCertificateRequest;
 import com.devops.eksportal.dto.PortalDtos.AcmDnsValidationRecord;
+import com.devops.eksportal.model.EnvironmentName;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.acm.AcmClient;
@@ -93,7 +94,7 @@ public class AwsAcmService {
         if (request.autoInjectIntoHelmValues() && request.serviceName() != null && !request.serviceName().isBlank()) {
             helmValuesGitOpsService.injectCertificateArn(
                     helmValuesGitOpsService.requireService(request.serviceName()),
-                    request.environment(),
+                    EnvironmentName.fromSlug(request.environment()),
                     certificateArn
             );
         }
