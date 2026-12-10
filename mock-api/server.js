@@ -45,13 +45,13 @@ const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
 const daysFromNow = (d) => new Date(Date.now() + d * 86_400_000).toISOString();
 
 const repositories = [
-  repo('payments-api', 'MICROSERVICE', 'helm/values-{env}.yaml', 'payments-squad', 8080),
+  repo('payments-api', 'MICROSERVICE', '.sub/nucleus/{service}/charts/values-{env}.yaml', 'payments-squad', 8080),
   repo('customer-portal', 'FRONTEND', 'deploy/helm/values-{env}.yaml', 'web-experience', 80),
-  repo('orders-api', 'MICROSERVICE', 'charts/orders-api/values-{env}.yaml', 'order-squad', 8080),
-  repo('notification-worker', 'MICROSERVICE', 'helm/values-{env}.yaml', 'platform-messaging', 8080),
+  repo('orders-api', 'MICROSERVICE', '.sub/nucleus/{service}/charts/values-{env}.yaml', 'order-squad', 8080),
+  repo('notification-worker', 'MICROSERVICE', '.sub/nucleus/{service}/charts/values-{env}.yaml', 'platform-messaging', 8080),
   repo('invoice-monolith', 'MONOLITH', 'deploy/legacy/values-{env}.yaml', 'billing-core', 9090),
-  repo('reporting-batch', 'MONOLITH', 'helm/values-{env}.yaml', 'data-platform', 8081),
-  repo('loyalty-api', 'MICROSERVICE', 'helm/values-{env}.yaml', 'rewards-squad', 8080),
+  repo('reporting-batch', 'MONOLITH', 'deploy/legacy/values-{env}.yaml', 'data-platform', 8081),
+  repo('loyalty-api', 'MICROSERVICE', '.sub/nucleus/{service}/charts/values-{env}.yaml', 'rewards-squad', 8080),
 ];
 
 function repo(serviceName, architectureType, pattern, team, port) {
@@ -561,7 +561,7 @@ const server = http.createServer(async (req, res) => {
         serviceName: service,
         architectureType: r.architectureType,
         environment: env,
-        resolvedPath: r.helmValuesPathPattern.replace('{env}', env),
+        resolvedPath: r.helmValuesPathPattern.replace('{service}', r.serviceName).replace('{env}', env),
         branch: r.defaultBranch,
         rawYaml: helmYaml(service, env, ing?.host, ing?.path, ing?.certificateArn, ing?.annotations || {}),
         imageRepository: r.imageRepository,

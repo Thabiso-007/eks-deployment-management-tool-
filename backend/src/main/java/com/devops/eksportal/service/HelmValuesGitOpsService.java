@@ -54,11 +54,27 @@ public class HelmValuesGitOpsService {
         this.audit = audit;
     }
 
+    /**
+     * Resolves a registered repository's values path for one environment.
+     *
+     * <p>Patterns support three placeholders: {@code {env}} / {@code {environment}} for the
+     * environment slug and {@code {service}} for the service name, so a single pattern works for a
+     * fleet layout such as {@code .sub/nucleus/{service}/charts/values-{env}.yaml}.</p>
+     */
+    public String resolveValuesPath(RegisteredRepository repo, EnvironmentName environment) {
+        return resolveValuesPath(repo.getHelmValuesPathPattern(), environment, repo.getServiceName());
+    }
+
     public String resolveValuesPath(String pattern, EnvironmentName environment) {
-        return pattern
+        return resolveValuesPath(pattern, environment, null);
+    }
+
+    public String resolveValuesPath(String pattern, EnvironmentName environment, String serviceName) {
+        String resolved = pattern
+                .replace("{service}", serviceName == null || serviceName.isBlank() ? "" : serviceName)
                 .replace("{env}", environment.getSlug())
-                .replace("{environment}", environment.getSlug())
-                .replaceAll("^/+", "");
+                .replace("{environment}", environment.getSlug());
+        return resolved.replaceAll("^/+", "").replaceAll("/{2,}", "/");
     }
 
     public RegisteredRepository requireService(String serviceName) {
@@ -69,7 +85,7 @@ public class HelmValuesGitOpsService {
 
     public HelmValuesInspectDto inspect(String serviceName, EnvironmentName environment) {
         RegisteredRepository repo = requireService(serviceName);
-        String path = resolveValuesPath(repo.getHelmValuesPathPattern(), environment);
+        String path = resolveValuesPath(repo, environment);
         String yaml = readValues(repo, path);
         Map<String, Object> root = parse(yaml);
 
@@ -96,7 +112,7 @@ public class HelmValuesGitOpsService {
      * Rewrites image.tag in values-{env}.yaml and commits it. ArgoCD then reconciles the EKS cluster.
      */
     public String setImageTag(RegisteredRepository repo, EnvironmentName environment, String tag, String reason) {
-        String path = resolveValuesPath(repo.getHelmValuesPathPattern(), environment);
+        String path = resolveValuesPath(repo, environment);
         String current = readValues(repo, path);
         Map<String, Object> root = parse(current);
 
@@ -123,7 +139,7 @@ public class HelmValuesGitOpsService {
 
     public AlbIngressStateDto applyIngress(RegisteredRepository repo, EnvironmentName environment,
                                            AlbIngressConfigRequest request) {
-        String path = resolveValuesPath(repo.getHelmValuesPathPattern(), environment);
+        String path = resolveValuesPath(repo, environment);
         String current = readValues(repo, path);
         Map<String, Object> root = parse(current);
 
@@ -202,7 +218,7 @@ public class HelmValuesGitOpsService {
      * ALB rule. Nothing is deleted from the cluster by the portal itself.
      */
     public String disableIngress(RegisteredRepository repo, EnvironmentName environment) {
-        String path = resolveValuesPath(repo.getHelmValuesPathPattern(), environment);
+        String path = resolveValuesPath(repo, environment);
         String current = readValues(repo, path);
         Map<String, Object> root = parse(current);
         Map<String, Object> ingress = asMap(root.get("ingress"));
@@ -220,7 +236,7 @@ public class HelmValuesGitOpsService {
     }
 
     public String injectCertificateArn(RegisteredRepository repo, EnvironmentName environment, String certificateArn) {
-        String path = resolveValuesPath(repo.getHelmValuesPathPattern(), environment);
+        String path = resolveValuesPath(repo, environment);
         String current = readValues(repo, path);
         Map<String, Object> root = parse(current);
         Map<String, Object> ingress = asMap(root.get("ingress"));

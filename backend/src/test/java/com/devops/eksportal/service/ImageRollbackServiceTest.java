@@ -72,8 +72,8 @@ class ImageRollbackServiceTest {
         when(imageHistory.images(eq(repo), eq(EnvironmentName.DEV), any()))
                 .thenReturn(List.of(image("2.14.3", true), image("2.14.2", false)));
         when(gitOps.setImageTag(repo, EnvironmentName.DEV, "2.14.2", "regression")).thenReturn("commit-sha");
-        when(gitOps.resolveValuesPath("helm/values-{env}.yaml", EnvironmentName.DEV))
-                .thenReturn("helm/values-dev.yaml");
+        when(gitOps.resolveValuesPath(repo, EnvironmentName.DEV))
+                .thenReturn(".sub/nucleus/payments-api/charts/values-dev.yaml");
 
         RollbackResultDto result = service.rollback(
                 new ImageRollbackRequest("payments-api", "dev", "2.14.2", "regression", false));
@@ -81,7 +81,7 @@ class ImageRollbackServiceTest {
         assertThat(result.previousTag()).isEqualTo("2.14.3");
         assertThat(result.rolledBackToTag()).isEqualTo("2.14.2");
         assertThat(result.gitCommitSha()).isEqualTo("commit-sha");
-        assertThat(result.helmValuesFile()).isEqualTo("helm/values-dev.yaml");
+        assertThat(result.helmValuesFile()).isEqualTo(".sub/nucleus/payments-api/charts/values-dev.yaml");
         assertThat(result.argoSyncStatus()).isEqualTo("COMMIT_PUSHED");
         verify(audit).rollback("payments-api", "dev", "2.14.3", "2.14.2", "commit-sha", "regression");
     }
@@ -102,7 +102,7 @@ class ImageRollbackServiceTest {
         repository.setServiceName("payments-api");
         repository.setArchitectureType(ServiceArchitectureType.MICROSERVICE);
         repository.setGithubRepoUrl("https://github.com/enterprise-org/payments-api");
-        repository.setHelmValuesPathPattern("helm/values-{env}.yaml");
+        repository.setHelmValuesPathPattern(".sub/nucleus/{service}/charts/values-{env}.yaml");
         repository.setImageRepository(REPOSITORY);
         repository.setArgoAppPrefix("payments-api");
         return repository;

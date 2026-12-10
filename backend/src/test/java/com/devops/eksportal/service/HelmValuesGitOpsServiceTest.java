@@ -1,6 +1,7 @@
 package com.devops.eksportal.service;
 
 import com.devops.eksportal.model.EnvironmentName;
+import com.devops.eksportal.model.RegisteredRepository;
 import com.devops.eksportal.repository.RegisteredRepositoryDao;
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +32,27 @@ class HelmValuesGitOpsServiceTest {
                 .isEqualTo("deploy/helm/values-uat.yaml");
         assertThat(gitOps.resolveValuesPath("deploy/legacy/values-{env}.yaml", EnvironmentName.PROD))
                 .isEqualTo("deploy/legacy/values-prod.yaml");
+    }
+
+    @Test
+    void resolvesTheServicePlaceholderForTheNucleusLayout() {
+        assertThat(gitOps.resolveValuesPath(
+                ".sub/nucleus/{service}/charts/values-{env}.yaml", EnvironmentName.DEV, "payments-api"))
+                .isEqualTo(".sub/nucleus/payments-api/charts/values-dev.yaml");
+
+        assertThat(gitOps.resolveValuesPath(
+                ".sub/nucleus/{service}/charts/values-{env}.yaml", EnvironmentName.PROD, null))
+                .isEqualTo(".sub/nucleus/charts/values-prod.yaml");
+    }
+
+    @Test
+    void resolvesThePathOfARegisteredRepository() {
+        RegisteredRepository repository = new RegisteredRepository();
+        repository.setServiceName("orders-api");
+        repository.setHelmValuesPathPattern(".sub/nucleus/{service}/charts/values-{env}.yaml");
+
+        assertThat(gitOps.resolveValuesPath(repository, EnvironmentName.UAT))
+                .isEqualTo(".sub/nucleus/orders-api/charts/values-uat.yaml");
     }
 
     @Test

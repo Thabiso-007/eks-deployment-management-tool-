@@ -20,10 +20,10 @@ single source of truth.
 | **Show the latest running image** | Overview, Services, Service detail | Reads the live EKS deployment/pods through the Kubernetes API — not just the Helm intent, so drift is visible |
 | **Five-image history** | Service detail → Images & rollback | The five most recent rollout images, reconstructed from EKS deployment revisions — tag, digest, commit parsed from the tag, deploy time, no registry credentials |
 | **Empty state** | Anywhere an image is missing | “No image running in this environment yet.” — no rollout, so no history is invented |
-| **Rollback** | Service card / image table | Rewrites `image.tag` in `values-{env}.yaml`, commits to GitHub, optionally triggers ArgoCD sync |
+| **Rollback** | Service card / image table | Rewrites `image.tag` in the environment's values file, commits to GitHub, optionally triggers ArgoCD sync |
 | **ALB ingress editor** | Service detail → ALB ingress | Generates `alb.ingress.kubernetes.io/*` annotations, host/path rules and TLS block into Helm values |
 | **ACM certificates** | Ingress & TLS, Service detail | Requests DNS-validated certificates, shows the CNAME validation records, injects the ARN into the ingress values |
-| **Register repositories** | Repositories | Microservices, Angular frontends **and monoliths** — configurable GitHub URL + `values-{env}.yaml` path pattern |
+| **Register repositories** | Repositories | Microservices, Angular frontends **and monoliths** — GitHub URL + a path pattern with `{service}` and `{env}` (default `.sub/nucleus/{service}/charts/values-{env}.yaml`) |
 | **Actuator health per ingress** | Ingress & TLS, Service detail | Probes `/actuator/health` (liveness/readiness presets) in-cluster and writes the same path + thresholds into the ALB target-group annotations |
 | **Environments** | Top bar / Environments | `dev`, `dev-1`, `dev-2`, `dev-3` (mock) · `sit`, `uat`, `hotfix`, `prod` (promotion) |
 | **Delivery board** | Delivery | GitHub Actions workflow runs + ArgoCD sync/health per application |
@@ -250,14 +250,26 @@ curl -s http://localhost:8080/v3/api-docs | jq . > docs/openapi.json
 
 ## 5. The Helm values contract
 
-Any repository — microservice, frontend or monolith — is registered with a path pattern containing `{env}`:
+Any repository — microservice, frontend or monolith — is registered with a path pattern. Two placeholders are
+expanded:
+
+| Placeholder | Expands to |
+|---|---|
+| `{service}` | the registered service name (e.g. `payments-api`) |
+| `{env}` / `{environment}` | the environment slug (e.g. `dev-2`, `uat`, `prod`) |
+
+Our microservice charts live under `.sub/nucleus/<microservice>/charts`, so the default pattern is
+`.sub/nucleus/{service}/charts/values-{env}.yaml`:
 
 ```
-helm/values-{env}.yaml                    → helm/values-dev-2.yaml
-deploy/helm/values-{env}.yaml             → deploy/helm/values-uat.yaml
-charts/orders-api/values-{env}.yaml       → charts/orders-api/values-prod.yaml
-deploy/legacy/values-{env}.yaml           → monolith, same contract
+.sub/nucleus/{service}/charts/values-{env}.yaml   → .sub/nucleus/payments-api/charts/values-dev-2.yaml
+charts/{service}/values-{env}.yaml                → charts/orders-api/values-prod.yaml
+deploy/helm/values-{env}.yaml                     → frontend, deploy/helm/values-uat.yaml
+deploy/legacy/values-{env}.yaml                   → monolith, same contract
 ```
+
+The Repositories page shows the resolved path for each environment as you type, and every screen that reads or
+writes values (image history, ingress, certificates, rollback) resolves the same pattern.
 
 The portal reads and rewrites only these keys (the repository points at JFrog Artifactory):
 
