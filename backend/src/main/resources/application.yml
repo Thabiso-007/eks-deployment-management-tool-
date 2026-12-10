@@ -40,7 +40,36 @@ spring:
 
 devops:
   aws:
+    # Region for ACM and EKS. Each account below may override it.
     region: ${AWS_REGION:af-south-1}
+    # Account the portal itself runs in (IRSA). Used for environments that are not mapped and for
+    # the single-account fallback.
+    portal-account-id: ${AWS_ACCOUNT_ID:}
+    # Lifetime of an assumed-role session before STS credentials are refreshed.
+    assume-role-session-minutes: ${AWS_ASSUME_ROLE_MINUTES:50}
+    # One entry per AWS account. dev, dev-1, dev-2, dev-3, sit, uat and hotfix share `nonprod`;
+    # production has its own account. Add an account + an environment-accounts entry to split any
+    # environment onto its own account — no code change needed.
+    accounts:
+      nonprod:
+        account-id: ${AWS_NONPROD_ACCOUNT_ID:}
+        role-arn: ${AWS_NONPROD_ROLE_ARN:}
+        region: ${AWS_NONPROD_REGION:${AWS_REGION:af-south-1}}
+        description: Non-production — dev, dev-1, dev-2, dev-3, sit, uat, hotfix
+      prod:
+        account-id: ${AWS_PROD_ACCOUNT_ID:}
+        role-arn: ${AWS_PROD_ROLE_ARN:}
+        region: ${AWS_PROD_REGION:${AWS_REGION:af-south-1}}
+        description: Production
+    environment-accounts:
+      dev: nonprod
+      dev-1: nonprod
+      dev-2: nonprod
+      dev-3: nonprod
+      sit: nonprod
+      uat: nonprod
+      hotfix: nonprod
+      prod: prod
   eks:
     # true  = pod service account (IRSA) — what the Helm chart sets in the cluster.
     # false = local development; Kubernetes access comes from the kubeconfig below.

@@ -6,8 +6,7 @@ import com.devops.eksportal.model.RegisteredRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -28,10 +27,9 @@ import java.util.Map;
  * certificate is misconfigured”. The same path/thresholds are written into the Helm values as
  * {@code alb.ingress.kubernetes.io/healthcheck-path} and friends.</p>
  */
+@Slf4j
 @Service
 public class ActuatorHealthService {
-
-    private static final Logger log = LoggerFactory.getLogger(ActuatorHealthService.class);
 
     private static final String ALB_INTERVAL = "15";
     private static final String ALB_TIMEOUT = "5";

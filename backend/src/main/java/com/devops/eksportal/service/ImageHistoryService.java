@@ -3,6 +3,7 @@ package com.devops.eksportal.service;
 import com.devops.eksportal.dto.PortalDtos.ContainerImageEntryDto;
 import com.devops.eksportal.model.EnvironmentName;
 import com.devops.eksportal.model.RegisteredRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -21,6 +22,7 @@ import java.util.regex.Pattern;
  * exactly the history a developer needs for "what is running" and "roll back to what previously
  * ran".</p>
  */
+@Slf4j
 @Service
 public class ImageHistoryService {
 
@@ -65,7 +67,16 @@ public class ImageHistoryService {
                     true
             ));
         }
-        return entries.stream().limit(MAX_IMAGES).toList();
+        List<ContainerImageEntryDto> limited = entries.stream().limit(MAX_IMAGES).toList();
+        log.debug("Image history service={} env={} cluster={} namespace={} revisions={} running={} shown={}",
+                repo.getServiceName(), environment.getSlug(), environment.getEksCluster(),
+                environment.getDefaultNamespace(), revisions.size(), live.runningImage(), limited.size());
+        if (limited.isEmpty()) {
+            log.info("No image running and no revision history service={} env={} cluster={} namespace={}",
+                    repo.getServiceName(), environment.getSlug(), environment.getEksCluster(),
+                    environment.getDefaultNamespace());
+        }
+        return limited;
     }
 
     /**
@@ -85,7 +96,8 @@ public class ImageHistoryService {
         return images.isEmpty() ? null : images.getFirst();
     }
 
-    public boolean containsTag(List<ContainerImageEntryDto> images, String tag) {
+    /** Pure predicate over the EKS-derived history; no state, so the rollback guard cannot drift. */
+    public static boolean containsTag(List<ContainerImageEntryDto> images, String tag) {
         return images.stream().anyMatch(image -> image.tag().equals(tag));
     }
 
@@ -103,7 +115,7 @@ public class ImageHistoryService {
         );
     }
 
-    static String tagOf(String image) {
+    public static String tagOf(String image) {
         if (image == null || image.isBlank()) {
             return "latest";
         }

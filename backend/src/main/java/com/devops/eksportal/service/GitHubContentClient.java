@@ -2,6 +2,7 @@ package com.devops.eksportal.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import java.util.Map;
  * Thin GitHub REST client used by the portal to read and write Helm values files
  * (the GitOps source of truth watched by ArgoCD) and to inspect GitHub Actions workflows.
  */
+@Slf4j
 @Service
 public class GitHubContentClient {
 
@@ -44,8 +46,13 @@ public class GitHubContentClient {
             JsonNode node = objectMapper.readTree(body);
             String encoded = node.path("content").asText("");
             String decoded = new String(Base64.getMimeDecoder().decode(encoded), StandardCharsets.UTF_8);
-            return new FileContent(path, node.path("sha").asText(), decoded, node.path("html_url").asText());
+            FileContent content = new FileContent(path, node.path("sha").asText(), decoded,
+                    node.path("html_url").asText());
+            log.debug("GitHub read {}/{} path={} ref={} sha={} bytes={}",
+                    owner, repo, path, branch, content.sha(), decoded.length());
+            return content;
         } catch (Exception ex) {
+            log.warn("GitHub read failed {}/{} path={} ref={}: {}", owner, repo, path, branch, ex.getMessage());
             throw new GitHubContentException("Unable to read " + path + " from " + owner + "/" + repo, ex);
         }
     }
@@ -69,11 +76,15 @@ public class GitHubContentClient {
                     .body(String.class);
 
             JsonNode node = objectMapper.readTree(body);
-            return new CommitResult(
+            CommitResult commit = new CommitResult(
                     node.path("commit").path("sha").asText(),
                     node.path("content").path("html_url").asText(current.htmlUrl())
             );
+            log.info("GitHub commit {}/{} path={} ref={} commit={} message=\"{}\"",
+                    owner, repo, path, branch, commit.commitSha(), commitMessage);
+            return commit;
         } catch (Exception ex) {
+            log.error("GitHub commit failed {}/{} path={} ref={}: {}", owner, repo, path, branch, ex.getMessage());
             throw new GitHubContentException("Unable to update " + path + " in " + owner + "/" + repo, ex);
         }
     }

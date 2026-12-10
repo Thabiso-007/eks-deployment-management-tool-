@@ -11,6 +11,7 @@ import io.fabric8.kubernetes.api.model.networking.v1.HTTPIngressPath;
 import io.fabric8.kubernetes.api.model.networking.v1.Ingress;
 import io.fabric8.kubernetes.api.model.networking.v1.IngressRule;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -30,6 +31,7 @@ import java.util.Optional;
  * {@link KubernetesClientProvider} resolves the cluster from the configured kubeconfig, so the same
  * code runs on a laptop against real EKS clusters.</p>
  */
+@Slf4j
 @Service
 public class KubernetesEksService {
 
@@ -102,8 +104,12 @@ public class KubernetesEksService {
                 }
             }
 
+            log.debug("Live workload cluster={} namespace={} service={} image={} ready={}/{} pod={}",
+                    cluster, namespace, serviceName, image, ready, desired, podName);
             return new LiveWorkload(namespace, cluster, image, digest, desired, ready, podName, image != null);
         } catch (Exception ex) {
+            log.warn("Live workload lookup failed cluster={} namespace={} service={}: {} — reporting no image running",
+                    cluster, namespace, serviceName, ex.getMessage());
             return new LiveWorkload(namespace, cluster, null, null, 0, 0, null, false);
         }
     }
@@ -181,6 +187,8 @@ public class KubernetesEksService {
                     .toList();
         } catch (Exception ex) {
             // Cluster unreachable or RBAC gap: the dashboard falls back to the running image only.
+            log.warn("ReplicaSet history unavailable cluster={} namespace={} service={}: {}",
+                    cluster, namespace, serviceName, ex.getMessage());
             return List.of();
         }
     }
@@ -199,8 +207,9 @@ public class KubernetesEksService {
                     }
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
             // Pods missing (scaled to zero / terminated) simply means no digest for older revisions.
+            log.debug("No image digests for namespace={} service={}: {}", namespace, serviceName, ex.getMessage());
         }
         return digests;
     }
@@ -278,8 +287,9 @@ public class KubernetesEksService {
                     .inNamespace(namespace).list().getItems()) {
                 result.add(mapIngress(ingress, cluster, namespace, environmentSlug));
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
             // Cluster unreachable: return what we have rather than failing the whole dashboard.
+            log.warn("ALB ingress listing failed cluster={} namespace={}: {}", cluster, namespace, ex.getMessage());
         }
         return result;
     }
@@ -359,8 +369,9 @@ public class KubernetesEksService {
                             });
                         }
                     });
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
             // Cluster unreachable (no kubeconfig locally, or an RBAC gap) should not break the portal.
+            log.warn("Ingress host listing failed namespace={}: {}", namespace, ex.getMessage());
         }
         return hosts;
     }

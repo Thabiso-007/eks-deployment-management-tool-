@@ -44,7 +44,26 @@ jobs:
           cache: maven
 
       - name: Verify (compile + tests)
-        run: mvn -B verify
+        run: set -o pipefail && mvn -B -ntp verify 2>&1 | tee maven.log
+
+      # Turn the interesting Maven lines into check annotations so a red build is readable
+      # without digging through the raw log (annotations are visible on the PR file view).
+      - name: Explain the Maven failure
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import re
+          try:
+              lines = open('maven.log', errors='replace').read().splitlines()
+          except FileNotFoundError:
+              raise SystemExit(0)
+          keep = [l for l in lines if re.search(r'\[ERROR\]|Tests run:.*(Failures|Errors): [1-9]|BUILD FAILURE', l)]
+          # GitHub caps annotations per step; keep the symbol detail lines next to their file:line
+          for line in keep[:10]:
+              message = line.replace('%', '%25').replace('\r', ' ')[:900]
+              print(f'::error::{message}')
+          PY
+          exit 1
 
       - name: Package
         run: mvn -B package -DskipTests

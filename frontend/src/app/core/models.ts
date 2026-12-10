@@ -7,6 +7,10 @@ export interface EnvironmentInfo {
   eksCluster: string;
   namespace: string;
   tone: 'mock' | 'promotion';
+  /** AWS account the environment is deployed into: nonprod for dev…hotfix, a separate one for prod. */
+  awsAccountId: string;
+  awsAccountLabel: string;
+  awsRegion: string;
 }
 
 export interface ContainerImage {
@@ -114,6 +118,8 @@ export interface AcmCertificate {
   inUseByAlb: string | null;
   issuedAt: string | null;
   notAfter: string | null;
+  /** Certificate lives in the environment's AWS account; ACM certificates cannot be shared across accounts. */
+  awsAccountId: string;
   dnsValidationRecords: AcmDnsValidationRecord[];
 }
 
@@ -194,6 +200,8 @@ export interface EksCluster {
   endpoint: string;
   arn: string;
   platformVersion: string;
+  awsAccountId: string;
+  awsAccountLabel: string;
 }
 
 export interface ClusterAccess {

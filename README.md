@@ -5,7 +5,7 @@ A DevOps control plane for **AWS EKS** that lets developers manage **ALB ingress
 Every change is written into the **per-environment Helm values file** that **ArgoCD** deploys, so Git stays the
 single source of truth.
 
-- **Backend:** Spring Boot 3.4 · Java 21 · AWS SDK v2 (ACM, EKS, Route 53, STS) · Fabric8 Kubernetes client · PostgreSQL + Flyway
+- **Backend:** Spring Boot 3.4 · Java 21 · AWS SDK v2 (ACM, EKS, Route 53, STS) · Fabric8 Kubernetes client · PostgreSQL + Flyway · Lombok (`@Slf4j`)
 - **Frontend:** Angular 21 (standalone components, signals, zoneless) · red & white engineering console theme
 - **API contract:** OpenAPI 3 + Swagger UI (springdoc) at `/v3/api-docs` and `/swagger-ui.html`
 - **Delivery:** GitHub Actions → JFrog Artifactory → Helm values commit → ArgoCD → EKS
@@ -31,18 +31,83 @@ single source of truth.
 
 ### Environment matrix
 
-| Environment | Kind | EKS cluster | Namespace | Values file |
-|---|---|---|---|---|
-| dev | mock | `eks-dev-sandbox` | `dev-ns` | `values-dev.yaml` |
-| dev-1 | mock | `eks-dev-sandbox` | `dev-1-ns` | `values-dev-1.yaml` |
-| dev-2 | mock | `eks-dev-sandbox` | `dev-2-ns` | `values-dev-2.yaml` |
-| dev-3 | mock | `eks-dev-sandbox` | `dev-3-ns` | `values-dev-3.yaml` |
-| sit | promotion | `eks-nonprod-cluster` | `sit-ns` | `values-sit.yaml` |
-| uat | promotion | `eks-nonprod-cluster` | `uat-ns` | `values-uat.yaml` |
-| hotfix | promotion | `eks-preprod-cluster` | `hotfix-ns` | `values-hotfix.yaml` |
-| prod | promotion | `eks-prod-cluster` | `prod-ns` | `values-prod.yaml` |
+| Environment | Kind | EKS cluster | Namespace | AWS account | Values file |
+|---|---|---|---|---|---|
+| dev | mock | `eks-dev-sandbox` | `dev-ns` | `nonprod` | `values-dev.yaml` |
+| dev-1 | mock | `eks-dev-sandbox` | `dev-1-ns` | `nonprod` | `values-dev-1.yaml` |
+| dev-2 | mock | `eks-dev-sandbox` | `dev-2-ns` | `nonprod` | `values-dev-2.yaml` |
+| dev-3 | mock | `eks-dev-sandbox` | `dev-3-ns` | `nonprod` | `values-dev-3.yaml` |
+| sit | promotion | `eks-nonprod-cluster` | `sit-ns` | `nonprod` | `values-sit.yaml` |
+| uat | promotion | `eks-nonprod-cluster` | `uat-ns` | `nonprod` | `values-uat.yaml` |
+| hotfix | promotion | `eks-preprod-cluster` | `hotfix-ns` | `nonprod` | `values-hotfix.yaml` |
+| prod | promotion | `eks-prod-cluster` | `prod-ns` | **`prod`** | `values-prod.yaml` |
 
 The catalogue is code — add an entry in `backend/.../model/EnvironmentName.java` and it appears in the API and the UI.
+
+### AWS accounts
+
+dev, dev-1, dev-2, dev-3, sit, uat and hotfix live in the **non-production AWS account**; production lives in
+**its own account**. Everything the portal touches with the AWS SDK is account-scoped — an ACM certificate, its
+Route 53 validation zone and the EKS control plane all belong to one account — so the portal never assumes a single
+"global" AWS view:
+
+| Layer | Behaviour |
+|---|---|
+| Portal identity | Runs in the platform account with IRSA (its own credentials) |
+| Cross-account access | Assumes `AWS_NONPROD_ROLE_ARN` / `AWS_PROD_ROLE_ARN`; sessions refresh automatically |
+| `AwsAccountCatalog` | The one place environment → account is resolved; `GET /api/environments` exposes the account id, label and region |
+| `AwsClientFactory` | Vends ACM / Route 53 / EKS clients per account, cached so a page load does not rebuild SDK clients |
+| Certificates | `GET /api/certificates?environment=prod` lists the **prod** account's certificates; a request is issued in that account |
+| Route 53 | The validation CNAME is written to the same account as the certificate |
+| EKS inventory | One `ListClusters`/`DescribeCluster` sweep per account; each cluster is labelled with its account |
+
+Configuration (`application.yml`, overridable by the variables in brackets):
+
+```yaml
+devops:
+  aws:
+    region: af-south-1                    # [AWS_REGION]
+    portal-account-id: ""                 # [AWS_ACCOUNT_ID]
+    assume-role-session-minutes: 50       # [AWS_ASSUME_ROLE_MINUTES]
+    accounts:
+      nonprod:
+        account-id: ""                    # [AWS_NONPROD_ACCOUNT_ID]
+        role-arn: ""                      # [AWS_NONPROD_ROLE_ARN]
+      prod:
+        account-id: ""                    # [AWS_PROD_ACCOUNT_ID]
+        role-arn: ""                      # [AWS_PROD_ROLE_ARN]
+    environment-accounts:
+      dev: nonprod
+      dev-1: nonprod
+      dev-2: nonprod
+      dev-3: nonprod
+      sit: nonprod
+      uat: nonprod
+      hotfix: nonprod
+      prod: prod
+```
+
+An environment that is not mapped — or an empty account/role — falls back to the portal's own credentials, so a
+single-account install still works unchanged. To split an environment onto its own account later, add an `accounts`
+entry and point `environment-accounts` at it; no code changes.
+
+The role the portal assumes needs, at minimum:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": ["acm:ListCertificates", "acm:DescribeCertificate", "acm:RequestCertificate"], "Resource": "*" },
+    { "Effect": "Allow", "Action": ["route53:ListHostedZones", "route53:ChangeResourceRecordSets"], "Resource": "*" },
+    { "Effect": "Allow", "Action": ["eks:ListClusters", "eks:DescribeCluster"], "Resource": "*" }
+  ]
+}
+```
+
+Read access to Kubernetes stays where it already was: `KubernetesClientProvider` uses the pod's service account in
+the cluster and a kubeconfig context locally. For a per-account laptop setup, create one context per account with
+`aws eks update-kubeconfig --name <cluster> --role-arn <role> --alias <account>/<cluster>`; the provider matches the
+context by cluster name.
 
 ---
 
@@ -425,12 +490,34 @@ deployment's ReplicaSet revisions from EKS (§7.1).
 Logs are plain SLF4J/Logback to stdout (CloudWatch-friendly), with a request id and the acting developer in the
 MDC so a UI action can be traced end to end.
 
+Every service declares its logger with Lombok, not boilerplate — `@Slf4j` generates the `private static final
+Logger log` field at compile time:
+
+```java
+@Slf4j
+@Service
+public class HelmValuesGitOpsService {
+    public String setImageTag(RegisteredRepository repo, EnvironmentName environment, String tag, String reason) {
+        log.info("Rollback values committed service={} env={} tag={} path={} commit={}", ...);
+    }
+}
+```
+
+Lombok is `provided`/`optional` in `pom.xml` (declared as an `annotationProcessorPath` for `maven-compiler-plugin`
+and excluded from the Spring Boot fat jar), so nothing ships to production. The two loggers that must keep a
+hand-written name stay explicit: `AUDIT` (audit trail) and `com.devops.eksportal.request` (request filter).
+
 | Logger | Purpose |
 |---|---|
 | `com.devops.eksportal.request` | One line per API call: method, path, status, duration |
 | `AUDIT` | Every mutation: repo registered/removed, image rollback (with from/to tags + commit), ingress upsert/delete, ACM request |
-| `com.devops.eksportal.service.*` | Git commits, ArgoCD sync results, actuator probe results, Route 53 record creation |
-| `com.devops.eksportal.controller.*` | Repository registration details |
+| `com.devops.eksportal.service.*` | GitHub reads/commits, ArgoCD sync + status, live EKS workload lookups, ReplicaSet history, ALB ingress snapshots, Route 53 records, ACM requests, actuator probes |
+| `com.devops.eksportal.controller.*` | Repository registration details, rejected requests, unhandled errors (with stack trace) |
+
+Service log levels follow a rule: **mutations and results at `INFO`**, **reads and lookups at `DEBUG`**, **degraded
+paths at `WARN`** (cluster unreachable, RBAC gap, ArgoCD or GitHub unavailable — the portal keeps serving), and
+**unexpected failures at `ERROR`**. A missing deployment therefore reads as
+`Live workload lookup failed cluster=… namespace=… service=…` followed by the explicit *no image running* state.
 
 ```text
 2026-12-03T15:41:02.184+02:00 INFO  [req=8f2c41de] [actor=thabiso.m] [http-nio-8080-exec-3] c.d.e.request.RequestLoggingFilter - POST /api/services/rollback -> 200 (143 ms)

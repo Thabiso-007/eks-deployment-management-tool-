@@ -25,12 +25,13 @@ public class ClusterController {
         this.eksClusterService = eksClusterService;
     }
 
-    @Operation(summary = "List EKS clusters", description = "Kubernetes version, status and endpoint from the AWS EKS API.")
+    @Operation(summary = "List EKS clusters", description = "Kubernetes version, status, endpoint and owning AWS account, read per account from the AWS EKS API.")
     @GetMapping("/clusters")
     public List<EksClusterDto> clusters() {
         return eksClusterService.clusters().stream()
                 .map(cluster -> new EksClusterDto(cluster.name(), cluster.version(), cluster.status(),
-                        cluster.endpoint(), cluster.arn(), cluster.platformVersion()))
+                        cluster.endpoint(), cluster.arn(), cluster.platformVersion(),
+                        cluster.awsAccountId(), cluster.awsAccountLabel()))
                 .toList();
     }
 }

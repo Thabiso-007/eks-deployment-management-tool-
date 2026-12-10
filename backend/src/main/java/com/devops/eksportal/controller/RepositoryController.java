@@ -11,8 +11,7 @@ import com.devops.eksportal.service.HelmValuesGitOpsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -24,12 +23,11 @@ import java.util.List;
  * Repo registration: microservices, Angular frontends and legacy monoliths can all be
  * onboarded with a GitHub URL plus a per-environment Helm values path pattern.
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/repositories")
 @Tag(name = "Repositories")
 public class RepositoryController {
-
-    private static final Logger log = LoggerFactory.getLogger(RepositoryController.class);
 
     private final RegisteredRepositoryDao repositoryDao;
     private final HelmValuesGitOpsService gitOps;

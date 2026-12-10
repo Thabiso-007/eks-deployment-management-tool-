@@ -5,8 +5,7 @@ import io.fabric8.kubernetes.client.ConfigBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import jakarta.annotation.PreDestroy;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
@@ -40,10 +39,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code EKS_KUBECONFIG_CONTEXT} pins every environment to a single context when that is not
  * wanted.</p>
  */
+@Slf4j
 @Component
 public class KubernetesClientProvider {
-
-    private static final Logger log = LoggerFactory.getLogger(KubernetesClientProvider.class);
 
     private final boolean inCluster;
     private final String kubeconfigPath;

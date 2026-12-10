@@ -92,12 +92,12 @@ public class OpenApiConfig {
             }
             openApi.getPaths().values().forEach(pathItem -> pathItem.readOperations().forEach(operation -> {
                 operation.addParametersItem(new Parameter()
-                        .in(Parameter.In.HEADER)
+                        .in("header")
                         .name("X-Actor")
                         .required(false)
                         .description("Developer identity (email/username) recorded in the AUDIT log"));
                 operation.addParametersItem(new Parameter()
-                        .in(Parameter.In.HEADER)
+                        .in("header")
                         .name("X-Request-Id")
                         .required(false)
                         .description("Correlation id; echoed back in the response header and request log"));

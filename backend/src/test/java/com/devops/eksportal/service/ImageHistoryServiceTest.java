@@ -99,8 +99,8 @@ class ImageHistoryServiceTest {
 
         assertThat(service.latestRunning(images, live(REPOSITORY + ":2.14.3"))).isSameAs(running);
         assertThat(service.latestRunning(images, live(REPOSITORY + ":9.9.9"))).isSameAs(newest);
-        assertThat(service.containsTag(images, "2.15.0")).isTrue();
-        assertThat(service.containsTag(images, "9.9.9")).isFalse();
+        assertThat(ImageHistoryService.containsTag(images, "2.15.0")).isTrue();
+        assertThat(ImageHistoryService.containsTag(images, "9.9.9")).isFalse();
     }
 
     private static KubernetesEksService.ImageRevision revision(String image, String tag, String digest,

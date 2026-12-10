@@ -16,7 +16,10 @@ public final class PortalDtos {
             boolean mockEnvironment,
             String eksCluster,
             String namespace,
-            String tone
+            String tone,
+            String awsAccountId,
+            String awsAccountLabel,
+            String awsRegion
     ) {}
 
     public record ActuatorHealthDto(
@@ -39,7 +42,9 @@ public final class PortalDtos {
             String status,
             String endpoint,
             String arn,
-            String platformVersion
+            String platformVersion,
+            String awsAccountId,
+            String awsAccountLabel
     ) {}
 
     public record AcmDnsValidationRecord(
@@ -59,6 +64,7 @@ public final class PortalDtos {
             String inUseByAlb,
             Instant issuedAt,
             Instant notAfter,
+            String awsAccountId,
             List<AcmDnsValidationRecord> dnsValidationRecords
     ) {}
 

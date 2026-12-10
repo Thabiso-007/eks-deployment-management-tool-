@@ -2,15 +2,17 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { EnvironmentInfo } from './models';
 
+const AWS = { nonprod: { id: '222222222222', label: 'nonprod' }, prod: { id: '333333333333', label: 'prod' } };
+
 const FALLBACK_ENVIRONMENTS: EnvironmentInfo[] = [
-  { slug: 'dev', label: 'DEV', mockEnvironment: true, eksCluster: 'eks-dev-sandbox', namespace: 'dev-ns', tone: 'mock' },
-  { slug: 'dev-1', label: 'DEV-1', mockEnvironment: true, eksCluster: 'eks-dev-sandbox', namespace: 'dev-1-ns', tone: 'mock' },
-  { slug: 'dev-2', label: 'DEV-2', mockEnvironment: true, eksCluster: 'eks-dev-sandbox', namespace: 'dev-2-ns', tone: 'mock' },
-  { slug: 'dev-3', label: 'DEV-3', mockEnvironment: true, eksCluster: 'eks-dev-sandbox', namespace: 'dev-3-ns', tone: 'mock' },
-  { slug: 'sit', label: 'SIT', mockEnvironment: false, eksCluster: 'eks-nonprod-cluster', namespace: 'sit-ns', tone: 'promotion' },
-  { slug: 'uat', label: 'UAT', mockEnvironment: false, eksCluster: 'eks-nonprod-cluster', namespace: 'uat-ns', tone: 'promotion' },
-  { slug: 'hotfix', label: 'HOTFIX', mockEnvironment: false, eksCluster: 'eks-preprod-cluster', namespace: 'hotfix-ns', tone: 'promotion' },
-  { slug: 'prod', label: 'PROD', mockEnvironment: false, eksCluster: 'eks-prod-cluster', namespace: 'prod-ns', tone: 'promotion' },
+  { slug: 'dev', label: 'DEV', mockEnvironment: true, eksCluster: 'eks-dev-sandbox', namespace: 'dev-ns', tone: 'mock', awsAccountId: AWS.nonprod.id, awsAccountLabel: AWS.nonprod.label, awsRegion: 'af-south-1' },
+  { slug: 'dev-1', label: 'DEV-1', mockEnvironment: true, eksCluster: 'eks-dev-sandbox', namespace: 'dev-1-ns', tone: 'mock', awsAccountId: AWS.nonprod.id, awsAccountLabel: AWS.nonprod.label, awsRegion: 'af-south-1' },
+  { slug: 'dev-2', label: 'DEV-2', mockEnvironment: true, eksCluster: 'eks-dev-sandbox', namespace: 'dev-2-ns', tone: 'mock', awsAccountId: AWS.nonprod.id, awsAccountLabel: AWS.nonprod.label, awsRegion: 'af-south-1' },
+  { slug: 'dev-3', label: 'DEV-3', mockEnvironment: true, eksCluster: 'eks-dev-sandbox', namespace: 'dev-3-ns', tone: 'mock', awsAccountId: AWS.nonprod.id, awsAccountLabel: AWS.nonprod.label, awsRegion: 'af-south-1' },
+  { slug: 'sit', label: 'SIT', mockEnvironment: false, eksCluster: 'eks-nonprod-cluster', namespace: 'sit-ns', tone: 'promotion', awsAccountId: AWS.nonprod.id, awsAccountLabel: AWS.nonprod.label, awsRegion: 'af-south-1' },
+  { slug: 'uat', label: 'UAT', mockEnvironment: false, eksCluster: 'eks-nonprod-cluster', namespace: 'uat-ns', tone: 'promotion', awsAccountId: AWS.nonprod.id, awsAccountLabel: AWS.nonprod.label, awsRegion: 'af-south-1' },
+  { slug: 'hotfix', label: 'HOTFIX', mockEnvironment: false, eksCluster: 'eks-preprod-cluster', namespace: 'hotfix-ns', tone: 'promotion', awsAccountId: AWS.nonprod.id, awsAccountLabel: AWS.nonprod.label, awsRegion: 'af-south-1' },
+  { slug: 'prod', label: 'PROD', mockEnvironment: false, eksCluster: 'eks-prod-cluster', namespace: 'prod-ns', tone: 'promotion', awsAccountId: AWS.prod.id, awsAccountLabel: AWS.prod.label, awsRegion: 'af-south-1' },
 ];
 
 @Injectable({ providedIn: 'root' })

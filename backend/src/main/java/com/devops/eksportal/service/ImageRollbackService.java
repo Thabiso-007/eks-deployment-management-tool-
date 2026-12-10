@@ -5,8 +5,7 @@ import com.devops.eksportal.dto.PortalDtos.ImageRollbackRequest;
 import com.devops.eksportal.dto.PortalDtos.RollbackResultDto;
 import com.devops.eksportal.model.EnvironmentName;
 import com.devops.eksportal.model.RegisteredRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -18,10 +17,9 @@ import java.util.Optional;
  * run (read from the deployment's ReplicaSet revisions in EKS) and let ArgoCD reconcile it. No
  * kubectl, no manual helm upgrade, and no registry credentials: everything stays GitOps auditable.
  */
+@Slf4j
 @Service
 public class ImageRollbackService {
-
-    private static final Logger log = LoggerFactory.getLogger(ImageRollbackService.class);
 
     private final HelmValuesGitOpsService gitOps;
     private final ImageHistoryService imageHistoryService;
@@ -53,7 +51,7 @@ public class ImageRollbackService {
             throw new IllegalArgumentException("EKS reports no deployment history for '" + repo.getServiceName()
                     + "' in " + environment.getSlug() + " — deploy it once before rolling back.");
         }
-        if (!imageHistoryService.containsTag(clusterImages, request.targetImageTag())) {
+        if (!ImageHistoryService.containsTag(clusterImages, request.targetImageTag())) {
             throw new IllegalArgumentException(
                     "Image tag '" + request.targetImageTag() + "' never ran in " + environment.getSlug()
                             + ". Pick one of the " + clusterImages.size() + " images EKS reports for this environment.");
